@@ -17,13 +17,33 @@ import MobileItemModal from './MobileItemModal';
 
 const FALLBACK_IMG = "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?q=80&w=200&auto=format&fit=crop";
 
+function buildPickupSummary(customer) {
+  const mode = customer.scheduleMode || 'asap';
+  if (mode === 'asap') {
+    return { isPreorder: false, pickupTime: 'As soon as possible', scheduledDate: null, scheduledSlot: null, eventLabel: null };
+  }
+  const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+  const dateStr = mode === 'tomorrow' ? tomorrow : (customer.scheduledDate || tomorrow);
+  const slot = customer.scheduledSlot || '14:00 – 15:00';
+  const eventLabel = (customer.eventLabel || '').trim();
+  const prefix = mode === 'tomorrow' ? `Tomorrow (${dateStr})` : dateStr;
+  const labelPart = eventLabel ? `${eventLabel} • ` : '';
+  return {
+    isPreorder: true,
+    pickupTime: `Pre-Order: ${prefix} • ${labelPart}${slot}`,
+    scheduledDate: dateStr,
+    scheduledSlot: slot,
+    eventLabel: eventLabel || null,
+  };
+}
+
 export default function MobileCartSidebar({ open, onClose, onToast = () => {} }) {
   const haptics = useHaptics();
   const dragControls = useDragControls();
 
   const [step, setStep] = useState('cart');
   const [isPlacing, setIsPlacing] = useState(false);
-  const [customer, setCustomer] = useState({ name: '', phone: '' });
+  const [customer, setCustomer] = useState({ name: '', phone: '', scheduleMode: 'asap' });
   const [editingLine, setEditingLine] = useState(null);
 
   const { cart, updateItem, changeQty, removeItem, clearCart, total, lineKey } = useCart();
@@ -47,6 +67,7 @@ export default function MobileCartSidebar({ open, onClose, onToast = () => {} })
       '';
 
     setCustomer((prev) => ({
+      ...prev,
       name: prev.name || resolvedName,
       phone: prev.phone || resolvedPhone,
     }));
@@ -67,13 +88,19 @@ export default function MobileCartSidebar({ open, onClose, onToast = () => {} })
     if (!customer.name.trim()) return onToast('Please enter your name');
     if (customer.phone.trim().length < 9) return onToast('Please enter a valid phone number');
 
+    const schedule = buildPickupSummary(customer);
+
     setIsPlacing(true);
     try {
       await createOrder({
         order: {
           customer_name: customer.name.trim(),
           customer_phone: customer.phone.trim(),
-          pickup_time: 'As soon as possible',
+          pickup_time: schedule.pickupTime,
+          is_preorder: schedule.isPreorder,
+          scheduled_date: schedule.scheduledDate,
+          scheduled_slot: schedule.scheduledSlot,
+          event_label: schedule.eventLabel,
           store_id: store.id,
           user_id: user?.id,
           device_id: getDeviceId() || 'guest'
@@ -230,7 +257,7 @@ export default function MobileCartSidebar({ open, onClose, onToast = () => {} })
               <Check size={40} strokeWidth={3} />
             </motion.div>
             <h2 style={{ fontFamily: 'var(--ck-font-serif)', fontSize: '32px', margin: '0 0 8px' }}>Order received!</h2>
-            <p style={{ color: 'var(--ck-ink-soft)', marginBottom: '32px', fontSize: '15px' }}>We're preparing it now. You can track the status live.</p>
+            <p style={{ color: 'var(--ck-ink-soft)', marginBottom: '32px', fontSize: '15px' }}>We'll have it ready for your selected time. You can track the status live.</p>
 
             <div style={{ width: '100%', marginTop: 'auto', paddingTop: '20px' }}>
               <button
@@ -256,5 +283,3 @@ export default function MobileCartSidebar({ open, onClose, onToast = () => {} })
     </>
   );
 }
-
-

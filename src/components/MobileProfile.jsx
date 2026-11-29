@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from 'react';
+﻿import { useState } from 'react';
 import { User, Volume2, Sparkles, Zap, LogOut, Shield, Info, Bell, Phone, Pencil, Check } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { usePrefs } from '../context/PreferencesContext';
@@ -43,14 +43,12 @@ export default function MobileProfile() {
   const savedPhone = profile?.phone || user?.user_metadata?.phone || localSaved.phone || '';
 
   const [editingDetails, setEditingDetails] = useState(false);
-  const [nameInput, setNameInput] = useState(displayName === 'Guest' ? '' : displayName);
-  const [phoneInput, setPhoneInput] = useState(savedPhone);
+  const [nameDraft, setNameDraft] = useState(null);
+  const [phoneDraft, setPhoneDraft] = useState(null);
   const [savingDetails, setSavingDetails] = useState(false);
 
-  useEffect(() => {
-    setNameInput(displayName === 'Guest' ? '' : displayName);
-    setPhoneInput(savedPhone);
-  }, [displayName, savedPhone]);
+  const nameInput = nameDraft !== null ? nameDraft : (displayName === 'Guest' ? '' : displayName);
+  const phoneInput = phoneDraft !== null ? phoneDraft : savedPhone;
 
   const storeName = store?.branch || store?.name || 'CeeKay';
   const points = profile?.loyalty_points || 0;
@@ -73,12 +71,20 @@ export default function MobileProfile() {
     }
   };
 
+  const handleOpenEdit = () => {
+    setNameDraft(displayName === 'Guest' ? '' : displayName);
+    setPhoneDraft(savedPhone);
+    setEditingDetails(v => !v);
+  };
+
   const handleSaveDetails = async (e) => {
     e.preventDefault();
     setSavingDetails(true);
     await saveCustomerDetails({ name: nameInput, phone: phoneInput });
     setSavingDetails(false);
     setEditingDetails(false);
+    setNameDraft(null);
+    setPhoneDraft(null);
     if (prefs.sound) playSuccess();
     haptics.success();
   };
@@ -86,7 +92,6 @@ export default function MobileProfile() {
   return (
     <div style={{ paddingBottom: '120px', background: 'var(--ck-cream)', minHeight: '100dvh' }}>
 
-      {/* 1. User Account Card */}
       <div style={{ padding: '24px 20px 16px' }}>
         {!user ? (
           <motion.div
@@ -124,7 +129,7 @@ export default function MobileProfile() {
                 </p>
               </div>
               <div style={{ display: 'flex', gap: '8px' }}>
-                <button onClick={() => setEditingDetails(v => !v)} aria-label="Edit profile" style={{ background: 'var(--ck-cream)', border: '1px solid var(--ck-border)', color: 'var(--ck-ink)', padding: '10px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+                <button onClick={handleOpenEdit} aria-label="Edit profile" style={{ background: 'var(--ck-cream)', border: '1px solid var(--ck-border)', color: 'var(--ck-ink)', padding: '10px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
                   <Pencil size={16} />
                 </button>
                 <button onClick={signOut} aria-label="Sign out" style={{ background: 'rgba(229, 57, 53, 0.1)', border: 'none', color: '#E53935', padding: '10px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
@@ -137,11 +142,11 @@ export default function MobileProfile() {
               <form onSubmit={handleSaveDetails} style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid var(--ck-border)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--ck-ink-soft)', marginBottom: '6px' }}>Display Name</label>
-                  <input value={nameInput} onChange={e => setNameInput(e.target.value)} placeholder="Your full name" style={{ width: '100%', padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--ck-border)', fontSize: '14px' }} />
+                  <input value={nameInput} onChange={e => setNameDraft(e.target.value)} placeholder="Your full name" style={{ width: '100%', padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--ck-border)', fontSize: '14px' }} />
                 </div>
                 <div>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: 'var(--ck-ink-soft)', marginBottom: '6px' }}><Phone size={13} /> Phone Number</label>
-                  <input type="tel" value={phoneInput} onChange={e => setPhoneInput(e.target.value)} placeholder="082 123 4567" style={{ width: '100%', padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--ck-border)', fontSize: '14px' }} />
+                  <input type="tel" value={phoneInput} onChange={e => setPhoneDraft(e.target.value)} placeholder="082 123 4567" style={{ width: '100%', padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--ck-border)', fontSize: '14px' }} />
                 </div>
                 <button type="submit" disabled={savingDetails} style={{ width: '100%', padding: '12px', background: 'var(--ck-brand-deep)', color: 'white', border: 'none', borderRadius: '12px', fontWeight: 700, fontSize: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', cursor: 'pointer' }}>
                   <Check size={16} /> {savingDetails ? 'Saving...' : 'Save Contact Details'}
@@ -152,7 +157,6 @@ export default function MobileProfile() {
         )}
       </div>
 
-      {/* 2. Kota Rewards Card */}
       {user && (
         <div style={{ padding: '0 20px 24px' }}>
           <div style={{ background: 'linear-gradient(135deg, #D4AF37, #AA7C11)', borderRadius: '24px', padding: '24px', color: 'white', boxShadow: '0 12px 30px rgba(170, 124, 17, 0.25)', position: 'relative', overflow: 'hidden' }}>
@@ -176,7 +180,6 @@ export default function MobileProfile() {
         </div>
       )}
 
-      {/* 3. Preferences */}
       <div style={{ padding: '0 20px 24px' }}>
         <div style={{ fontSize: '12px', fontWeight: 800, color: 'var(--ck-ink-soft)', letterSpacing: '0.05em', marginBottom: '12px', paddingLeft: '4px' }}>PREFERENCES</div>
         <div style={{ background: 'white', borderRadius: '24px', overflow: 'hidden', boxShadow: '0 4px 20px rgba(0,0,0,0.03)', border: '1px solid var(--ck-border)' }}>
@@ -213,7 +216,6 @@ export default function MobileProfile() {
         </div>
       </div>
 
-      {/* 4. About */}
       <div style={{ padding: '0 20px' }}>
         <div style={{ fontSize: '12px', fontWeight: 800, color: 'var(--ck-ink-soft)', letterSpacing: '0.05em', marginBottom: '12px', paddingLeft: '4px' }}>ABOUT</div>
         <div style={{ background: 'white', borderRadius: '24px', overflow: 'hidden', boxShadow: '0 4px 20px rgba(0,0,0,0.03)', border: '1px solid var(--ck-border)' }}>
@@ -222,7 +224,7 @@ export default function MobileProfile() {
               <div style={{ padding: '10px', background: 'var(--ck-cream)', borderRadius: '12px', color: 'var(--ck-ink-soft)' }}><Info size={18} /></div>
               <div style={{ fontWeight: 600, fontSize: '15px', color: 'var(--ck-ink)' }}>App Version</div>
             </div>
-            <div style={{ fontSize: '14px', color: 'var(--ck-ink-soft)', fontWeight: 500 }}>1.2.0</div>
+            <div style={{ fontSize: '14px', color: 'var(--ck-ink-soft)', fontWeight: 500 }}>1.3.0</div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>

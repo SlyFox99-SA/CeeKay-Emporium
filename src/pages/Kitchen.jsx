@@ -1,4 +1,4 @@
- 
+﻿ 
 import { useState, useEffect } from 'react';
 import { ChefHat, Clock, CheckCircle2, Play, Volume2, VolumeX, ArrowLeft, LockKeyhole } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -142,7 +142,14 @@ export default function Kitchen() {
                     )}
                   </div>
                 </div>
-                <div style={{ fontSize: '16px', fontWeight: 700, marginBottom: '16px' }}>{order.customer?.name || 'Walk-in'}</div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
+  <div style={{ fontSize: '16px', fontWeight: 700 }}>{order.customer?.name || 'Walk-in'}</div>
+  {order.customer?.pickupTime && order.customer.pickupTime !== 'As soon as possible' && (
+    <span style={{ background: 'var(--ck-cream)', border: '1px solid var(--ck-border)', color: 'var(--ck-brand-deep)', padding: '4px 10px', borderRadius: '99px', fontSize: '11px', fontWeight: 800 }}>
+      {order.customer.pickupTime}
+    </span>
+  )}
+</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '20px', background: 'var(--ck-cream)', padding: '12px', borderRadius: '8px' }}>
                   {order.items?.map((item, idx) => (
                     <div key={idx} style={{ fontSize: '15px', fontWeight: 600 }}>
@@ -175,3 +182,4 @@ export default function Kitchen() {
     </div>
   );
 }
+

@@ -1,14 +1,38 @@
 ﻿import { useState } from 'react';
-import { ArrowLeft, User, Phone, CheckCircle2, Pencil } from 'lucide-react';
+import { ArrowLeft, User, Phone, CheckCircle2, Pencil, Calendar, Sparkles } from 'lucide-react';
+
+const TIME_SLOTS = ['12:00 – 13:00', '14:00 – 15:00', '16:00 – 17:00', '18:00 – 19:00', '20:00 – 21:00'];
+
+function getTomorrowIso() {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return d.toISOString().split('T')[0];
+}
 
 export default function CheckoutForm({ cart, total, customer, setCustomer, onBack, onSubmit, isPlacing, isSignedIn = false }) {
   const hasSavedName = Boolean(customer.name && customer.name.trim());
   const hasSavedPhone = Boolean(customer.phone && customer.phone.trim().length >= 9);
   const [editingContact, setEditingContact] = useState(false);
 
+  const scheduleMode = customer.scheduleMode || 'asap'; // 'asap' | 'tomorrow' | 'event'
+  const scheduledDate = customer.scheduledDate || getTomorrowIso();
+  const scheduledSlot = customer.scheduledSlot || '14:00 – 15:00';
+  const eventLabel = customer.eventLabel || '';
+
   const showCompactCard = isSignedIn && hasSavedName && hasSavedPhone && !editingContact;
   const showNameInput = !isSignedIn || !hasSavedName || editingContact;
   const showPhoneInput = !isSignedIn || !hasSavedPhone || editingContact;
+
+  const setSchedule = (patch) => {
+    setCustomer((prev) => ({
+      ...prev,
+      scheduleMode: prev.scheduleMode || 'asap',
+      scheduledDate: prev.scheduledDate || getTomorrowIso(),
+      scheduledSlot: prev.scheduledSlot || '14:00 – 15:00',
+      eventLabel: prev.eventLabel || '',
+      ...patch,
+    }));
+  };
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
@@ -25,6 +49,91 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
               <span>R {(item.price * item.qty).toFixed(2)}</span>
             </div>
           ))}
+        </div>
+
+        {/* Event & Date Pre-Order Selector */}
+        <div style={{ background: 'white', borderRadius: '16px', padding: '16px', marginBottom: '16px', border: '1px solid var(--ck-border)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 800, color: 'var(--ck-ink)', marginBottom: '10px' }}>
+            <Calendar size={15} color="var(--ck-brand-deep)" /> When should your food be ready?
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginBottom: scheduleMode === 'asap' ? '0' : '12px' }}>
+            {[
+              { id: 'asap', label: 'ASAP' },
+              { id: 'tomorrow', label: 'Tomorrow' },
+              { id: 'event', label: 'Event / Date' },
+            ].map((opt) => {
+              const active = scheduleMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setSchedule({ scheduleMode: opt.id })}
+                  style={{
+                    padding: '10px 8px',
+                    borderRadius: '12px',
+                    border: active ? '1.5px solid var(--ck-brand-deep)' : '1px solid var(--ck-border)',
+                    background: active ? 'var(--ck-brand-deep)' : 'var(--ck-cream)',
+                    color: active ? 'white' : 'var(--ck-ink)',
+                    fontWeight: 700,
+                    fontSize: '12px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {scheduleMode !== 'asap' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '4px' }}>
+              <div style={{ background: 'var(--ck-cream)', borderRadius: '10px', padding: '8px 12px', fontSize: '12px', color: 'var(--ck-ink-soft)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Sparkles size={14} color="var(--ck-brand-deep)" />
+                <span>Pre-ordered so your food is ready ahead of time while you enjoy the music & vibe.</span>
+              </div>
+
+              {scheduleMode === 'event' && (
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--ck-ink-soft)', marginBottom: '4px' }}>Event / Chillaz Name (optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Sunday Chillaz, Birthday Get-Together"
+                    value={eventLabel}
+                    onChange={(e) => setSchedule({ eventLabel: e.target.value })}
+                    style={{ width: '100%', padding: '11px 12px', borderRadius: '10px', border: '1px solid var(--ck-border)', fontSize: '14px' }}
+                  />
+                </div>
+              )}
+
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--ck-ink-soft)', marginBottom: '4px' }}>
+                  {scheduleMode === 'tomorrow' ? 'Tomorrow Date' : 'Event / Pickup Date'}
+                </label>
+                <input
+                  type="date"
+                  min={getTomorrowIso()}
+                  value={scheduleMode === 'tomorrow' ? getTomorrowIso() : scheduledDate}
+                  readOnly={scheduleMode === 'tomorrow'}
+                  onChange={(e) => setSchedule({ scheduledDate: e.target.value })}
+                  style={{ width: '100%', padding: '11px 12px', borderRadius: '10px', border: '1px solid var(--ck-border)', fontSize: '14px', background: scheduleMode === 'tomorrow' ? 'var(--ck-cream)' : 'white' }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--ck-ink-soft)', marginBottom: '4px' }}>Ready By Time Window</label>
+                <select
+                  value={scheduledSlot}
+                  onChange={(e) => setSchedule({ scheduledSlot: e.target.value })}
+                  style={{ width: '100%', padding: '11px 12px', borderRadius: '10px', border: '1px solid var(--ck-border)', fontSize: '14px', background: 'white' }}
+                >
+                  {TIME_SLOTS.map((slot) => (
+                    <option key={slot} value={slot}>{slot}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
         </div>
 
         {showCompactCard ? (
@@ -77,7 +186,7 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
         </div>
 
         <button onClick={onSubmit} disabled={isPlacing} style={{ width: '100%', padding: '16px', background: 'var(--ck-brand-deep)', color: 'white', border: 'none', borderRadius: '99px', fontWeight: 800, fontSize: '16px', cursor: 'pointer' }}>
-          {isPlacing ? 'Processing...' : 'Place Order'}
+          {isPlacing ? 'Processing...' : scheduleMode === 'asap' ? 'Place Order' : 'Confirm Pre-Order'}
         </button>
       </div>
     </div>
