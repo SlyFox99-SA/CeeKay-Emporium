@@ -1,4 +1,4 @@
-/* eslint-disable react-hooks/set-state-in-effect, react-hooks/immutability */
+﻿/* eslint-disable react-hooks/set-state-in-effect, react-hooks/immutability */
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -16,6 +16,21 @@ function urlBase64ToUint8Array(base64String) {
   return outputArray;
 }
 
+async function getSafeServiceWorkerRegistration() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return null;
+  const existing = await navigator.serviceWorker.getRegistration('/sw.js');
+  if (existing) return existing;
+
+  try {
+    const res = await fetch('/sw.js', { cache: 'no-store' });
+    const contentType = res.headers.get('content-type') || '';
+    if (!res.ok || !contentType.includes('javascript')) return null;
+    return await navigator.serviceWorker.register('/sw.js');
+  } catch {
+    return null;
+  }
+}
+
 export function usePushNotifications() {
   const { user } = useAuth();
   const [isSubscribed, setIsSubscribed] = useState(false);
@@ -30,9 +45,12 @@ export function usePushNotifications() {
   }, [user]);
 
   const checkSubscription = async () => {
-    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
-
-    const registration = await navigator.serviceWorker.register('/sw.js');
+    const registration = await getSafeServiceWorkerRegistration();
+    if (!registration) {
+      setIsSubscribed(false);
+      setLoading(false);
+      return;
+    }
     const subscription = await registration.pushManager.getSubscription();
     setIsSubscribed(!!subscription);
     setLoading(false);
@@ -40,14 +58,15 @@ export function usePushNotifications() {
 
   const subscribe = async () => {
     if (!user) return alert('Please sign in first.');
-    
+
     try {
       setLoading(true);
       const permission = await Notification.requestPermission();
       if (permission !== 'granted') throw new Error('Permission denied');
 
-      const registration = await navigator.serviceWorker.ready;
-      
+      const registration = await getSafeServiceWorkerRegistration();
+      if (!registration) throw new Error('Push service is not available yet.');
+
       const subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(PUBLIC_VAPID_KEY)
@@ -55,7 +74,6 @@ export function usePushNotifications() {
 
       const subJSON = subscription.toJSON();
 
-      // Save to Supabase
       const { error } = await supabase.from('push_subscriptions').upsert({
         user_id: user.id,
         endpoint: subJSON.endpoint,
@@ -74,7 +92,8 @@ export function usePushNotifications() {
   };
 
   const unsubscribe = async () => {
-    const registration = await navigator.serviceWorker.ready;
+    const registration = await getSafeServiceWorkerRegistration();
+    if (!registration) return;
     const subscription = await registration.pushManager.getSubscription();
     if (subscription) {
       await subscription.unsubscribe();

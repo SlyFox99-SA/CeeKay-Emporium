@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from 'react';
+﻿import { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ShoppingBag, Minus, Plus, Check, ArrowLeft } from 'lucide-react';
 import { useCart } from '../context/CartContext';
@@ -7,6 +7,7 @@ import { usePrefs } from '../context/PreferencesContext';
 import { useAuth } from '../context/AuthContext';
 import { createOrder } from '../services/orderService';
 import { recordOrder, getProfile } from '../services/customerService';
+import { getDeviceId } from '../lib/supabase';
 import { burstConfetti } from '../lib/confetti';
 import { playSuccess, playError } from '../lib/chime';
 import ItemImage from './ItemImage';
@@ -14,38 +15,33 @@ import ItemImage from './ItemImage';
 const PICKUP_OPTIONS = ['As soon as possible', 'In 15 minutes', 'In 30 minutes', 'In 1 hour'];
 
 export default function CartSidebar({ open, onClose, onToast }) {
+  const { user, profile, saveCustomerDetails } = useAuth();
+  const saved = getProfile() || {};
+  const meta = user?.user_metadata || {};
+
+  const defaultCustomer = useMemo(() => ({
+    name: profile?.full_name || meta.full_name || meta.name || saved.name || '',
+    phone: profile?.phone || meta.phone || saved.phone || '',
+    pickupTime: PICKUP_OPTIONS[0],
+  }), [profile, meta.full_name, meta.name, meta.phone, saved.name, saved.phone]);
+
   const [step, setStep] = useState('cart');
-  const [customer, setCustomer] = useState({ name: '', phone: '', pickupTime: PICKUP_OPTIONS[0] });
+  const [customerOverride, setCustomerOverride] = useState(null);
   const [isPlacing, setIsPlacing] = useState(false);
   const [lastOrder, setLastOrder] = useState(null);
   const [note, setNote] = useState('');
 
+  const customer = customerOverride || defaultCustomer;
+  const setCustomer = (updater) => {
+    setCustomerOverride((prev) => {
+      const base = prev || defaultCustomer;
+      return typeof updater === 'function' ? updater(base) : updater;
+    });
+  };
+
   const { cart, changeQty, removeItem, clearCart, total, count, lineKey } = useCart();
   const { store } = useStore();
   const { prefs } = usePrefs();
-  const { user, profile, saveCustomerDetails } = useAuth();
-
-  useEffect(() => {
-    const saved = getProfile() || {};
-    const meta = user?.user_metadata || {};
-    const resolvedName =
-      profile?.full_name ||
-      meta.full_name ||
-      meta.name ||
-      saved.name ||
-      '';
-    const resolvedPhone =
-      profile?.phone ||
-      meta.phone ||
-      saved.phone ||
-      '';
-
-    setCustomer((prev) => ({
-      ...prev,
-      name: prev.name || resolvedName,
-      phone: prev.phone || resolvedPhone,
-    }));
-  }, [user, profile, open]);
 
   const validate = () => {
     if (!customer.name.trim()) { if (prefs.sound) playError(); onToast?.('Please enter your name'); return false; }
@@ -57,7 +53,21 @@ export default function CartSidebar({ open, onClose, onToast }) {
     if (!store || !cart.length || !validate()) return;
     setIsPlacing(true);
     try {
-      const order = await createOrder({ store, cart, customer, note, channel: 'app', total });
+      const order = await createOrder({
+        order: {
+          customer_name: customer.name.trim(),
+          customer_phone: customer.phone.trim(),
+          pickup_time: customer.pickupTime,
+          store_id: store.id,
+          user_id: user?.id,
+          device_id: getDeviceId() || 'guest',
+        },
+        items: cart.map(item => ({
+          id: item.id,
+          quantity: item.qty,
+          modifier_ids: (item.modifiers || []).map(m => m.id),
+        })),
+      });
       recordOrder(order);
       await saveCustomerDetails({ name: customer.name, phone: customer.phone });
       setLastOrder(order);

@@ -212,6 +212,7 @@ export default function MobileCartSidebar({ open, onClose, onToast = () => {} })
             onBack={() => setStep('cart')}
             onSubmit={handlePlaceOrder}
             isPlacing={isPlacing}
+            isSignedIn={Boolean(user)}
           />
         )}
 
@@ -255,3 +256,4 @@ export default function MobileCartSidebar({ open, onClose, onToast = () => {} })
     </>
   );
 }
+

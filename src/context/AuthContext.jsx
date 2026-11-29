@@ -1,6 +1,6 @@
 ﻿/* eslint-disable react-hooks/set-state-in-effect */
 import { createContext, useContext, useEffect, useState } from 'react';
-import { supabase } from '../lib/supabase';
+import { supabase, getDeviceId } from '../lib/supabase';
 import { getProfile as getLocalProfile, saveProfile as saveLocalProfile } from '../services/customerService';
 
 const AuthContext = createContext(null);
@@ -9,6 +9,20 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
+
+  const claimGuestOrders = async (userId) => {
+    const deviceId = getDeviceId();
+    if (!userId || !deviceId) return;
+    try {
+      await supabase
+        .from('orders')
+        .update({ user_id: userId })
+        .eq('device_id', deviceId)
+        .is('user_id', null);
+    } catch {
+      /* ignore if RLS blocks or no guest orders */
+    }
+  };
 
   const fetchProfile = async (userId) => {
     if (!userId) {
@@ -33,6 +47,7 @@ export function AuthProvider({ children }) {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setUser(session?.user ?? null);
       if (session?.user) {
+        claimGuestOrders(session.user.id);
         fetchProfile(session.user.id);
       } else {
         setLoading(false);
@@ -43,6 +58,7 @@ export function AuthProvider({ children }) {
       setUser(session?.user ?? null);
 
       if (session?.user) {
+        claimGuestOrders(session.user.id);
         fetchProfile(session.user.id).then(() => setLoading(false));
       } else {
         setProfile(null);
