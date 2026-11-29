@@ -1,6 +1,5 @@
- 
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Home, Utensils, LogOut, Calculator, Store, Settings, Receipt } from 'lucide-react';
+﻿import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Home, Utensils, LogOut, Calculator, Store, Settings, Receipt, CreditCard } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import CKMark from '../../components/CKMark';
 
@@ -10,12 +9,22 @@ export default function MobileAdminShell() {
 
   const handleLogout = () => {
     signOut();
-    navigate('/admin/login');
+    navigate('/login');
   };
+
+  const navStyle = ({ isActive }) => ({
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: '4px',
+    color: isActive ? 'var(--ck-brand-deep)' : '#999',
+    fontSize: '10px',
+    fontWeight: 700,
+    textDecoration: 'none',
+  });
 
   return (
     <div className="mobile-app-shell">
-      
       <header className="mobile-topbar" style={{ display: 'flex', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 800, fontSize: '18px', color: 'var(--ck-ink)' }}>
           <CKMark size={26} />
@@ -31,27 +40,32 @@ export default function MobileAdminShell() {
       </main>
 
       <nav style={{ position: 'fixed', bottom: 0, left: 0, right: 0, height: 'calc(64px + env(safe-area-inset-bottom))', background: 'white', borderTop: '1px solid var(--ck-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-around', paddingBottom: 'env(safe-area-inset-bottom)', zIndex: 100, boxShadow: '0 -4px 20px rgba(0,0,0,0.04)' }}>
-        <NavLink to="/admin" end style={({ isActive }) => ({ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', color: isActive ? 'var(--ck-brand-deep)' : '#999', fontSize: '10px', fontWeight: 700, textDecoration: 'none' })}>
+        <NavLink to="/admin" end style={navStyle}>
           <Home size={20} strokeWidth={2} />
           <span>Home</span>
         </NavLink>
-        
-        <NavLink to="/admin/menu" style={({ isActive }) => ({ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', color: isActive ? 'var(--ck-brand-deep)' : '#999', fontSize: '10px', fontWeight: 700, textDecoration:'none' })}>
+
+        <NavLink to="/admin/pos" style={navStyle}>
+          <CreditCard size={20} strokeWidth={2} />
+          <span>POS</span>
+        </NavLink>
+
+        <NavLink to="/admin/menu" style={navStyle}>
           <Utensils size={20} strokeWidth={2} />
           <span>Menu</span>
         </NavLink>
 
-        <NavLink to="/admin/cos" style={({ isActive }) => ({ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', color: isActive ? 'var(--ck-brand-deep)' : '#999', fontSize: '10px', fontWeight: 700, textDecoration: 'none' })}>
+        <NavLink to="/admin/cos" style={navStyle}>
           <Calculator size={20} strokeWidth={2} />
           <span>Costing</span>
         </NavLink>
 
-        <NavLink to="/admin/stores" style={({ isActive }) => ({ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', color: isActive ? 'var(--ck-brand-deep)' : '#999', fontSize: '10px', fontWeight: 700, textDecoration: 'none' })}>
+        <NavLink to="/admin/stores" style={navStyle}>
           <Store size={20} strokeWidth={2} />
           <span>Stores</span>
         </NavLink>
 
-        <NavLink to="/admin/staff" style={({ isActive }) => ({ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', color: isActive ? 'var(--ck-brand-deep)' : '#999', fontSize: '10px', fontWeight: 700, textDecoration: 'none' })}>
+        <NavLink to="/admin/staff" style={navStyle}>
           <Settings size={20} strokeWidth={2} />
           <span>Super</span>
         </NavLink>
