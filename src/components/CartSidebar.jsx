@@ -1,12 +1,12 @@
- 
-import { useState } from 'react';
+﻿import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ShoppingBag, Minus, Plus, Check, ArrowLeft } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useStore } from '../context/StoreContext';
 import { usePrefs } from '../context/PreferencesContext';
+import { useAuth } from '../context/AuthContext';
 import { createOrder } from '../services/orderService';
-import { recordOrder, saveProfile } from '../services/customerService';
+import { recordOrder, getProfile } from '../services/customerService';
 import { burstConfetti } from '../lib/confetti';
 import { playSuccess, playError } from '../lib/chime';
 import ItemImage from './ItemImage';
@@ -23,6 +23,29 @@ export default function CartSidebar({ open, onClose, onToast }) {
   const { cart, changeQty, removeItem, clearCart, total, count, lineKey } = useCart();
   const { store } = useStore();
   const { prefs } = usePrefs();
+  const { user, profile, saveCustomerDetails } = useAuth();
+
+  useEffect(() => {
+    const saved = getProfile() || {};
+    const meta = user?.user_metadata || {};
+    const resolvedName =
+      profile?.full_name ||
+      meta.full_name ||
+      meta.name ||
+      saved.name ||
+      '';
+    const resolvedPhone =
+      profile?.phone ||
+      meta.phone ||
+      saved.phone ||
+      '';
+
+    setCustomer((prev) => ({
+      ...prev,
+      name: prev.name || resolvedName,
+      phone: prev.phone || resolvedPhone,
+    }));
+  }, [user, profile, open]);
 
   const validate = () => {
     if (!customer.name.trim()) { if (prefs.sound) playError(); onToast?.('Please enter your name'); return false; }
@@ -36,7 +59,7 @@ export default function CartSidebar({ open, onClose, onToast }) {
     try {
       const order = await createOrder({ store, cart, customer, note, channel: 'app', total });
       recordOrder(order);
-      saveProfile({ name: customer.name, phone: customer.phone });
+      await saveCustomerDetails({ name: customer.name, phone: customer.phone });
       setLastOrder(order);
       setStep('success');
       if (prefs.sound) playSuccess();
@@ -54,7 +77,7 @@ export default function CartSidebar({ open, onClose, onToast }) {
     <AnimatePresence>
       {open && (
         <>
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
             className="ck-dk-cart-overlay"
             onClick={onClose}
@@ -180,4 +203,3 @@ export default function CartSidebar({ open, onClose, onToast }) {
     </AnimatePresence>
   );
 }
-

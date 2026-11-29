@@ -1,5 +1,4 @@
- 
-import { useState } from 'react';
+﻿import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Mail, Loader2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -16,52 +15,87 @@ const GoogleIcon = () => (
 );
 
 export default function AuthModal({ isOpen, onClose }) {
-  const { signInWithGoogle, signInWithEmail, verifyOtp } = useAuth();
+  const { user, signInWithGoogle, signInWithEmail, verifyOtp } = useAuth();
   const haptics = useHaptics();
-  
+
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [step, setStep] = useState('options'); // 'options', 'email', or 'otp'
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    if (isOpen && user) {
+      onClose?.();
+    }
+  }, [isOpen, user, onClose]);
+
   const handleGoogle = async () => {
     haptics.light();
+    setLoading(true);
+    setError('');
     const { error } = await signInWithGoogle();
     if (error) {
+      setLoading(false);
       setError(error.message);
-      playError(); haptics.error();
+      playError();
+      haptics.error();
     }
   };
 
   const handleSendEmail = async (e) => {
     e.preventDefault();
     if (!email.trim()) return;
-    setLoading(true); setError('');
+    setLoading(true);
+    setError('');
     const { error } = await signInWithEmail(email);
     setLoading(false);
-    if (error) { setError(error.message); playError(); haptics.error(); } 
-    else { playSuccess(); haptics.success(); setStep('otp'); }
+    if (error) {
+      setError(error.message);
+      playError();
+      haptics.error();
+    } else {
+      playSuccess();
+      haptics.success();
+      setStep('otp');
+    }
   };
 
   const handleVerifyOtp = async (e) => {
     e.preventDefault();
     if (!otp.trim()) return;
-    setLoading(true); setError('');
+    setLoading(true);
+    setError('');
     const { error } = await verifyOtp(email, otp);
     setLoading(false);
-    if (error) { setError(error.message); playError(); haptics.error(); } 
-    else { playSuccess(); haptics.success(); onClose(); }
+    if (error) {
+      setError(error.message);
+      playError();
+      haptics.error();
+    } else {
+      playSuccess();
+      haptics.success();
+      onClose?.();
+    }
   };
 
   return (
     <AnimatePresence>
       {isOpen && (
         <>
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', zIndex: 9998 }} />
-          
-          <motion.div 
-            initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", damping: 25, stiffness: 300 }}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={onClose}
+            style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', zIndex: 9998 }}
+          />
+
+          <motion.div
+            initial={{ y: '100%' }}
+            animate={{ y: 0 }}
+            exit={{ y: '100%' }}
+            transition={{ type: 'spring', damping: 25, stiffness: 300 }}
             style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: 'white', borderTopLeftRadius: '32px', borderTopRightRadius: '32px', padding: '32px 24px calc(24px + env(safe-area-inset-bottom))', zIndex: 9999, boxShadow: '0 -10px 40px rgba(0,0,0,0.2)' }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
@@ -73,14 +107,25 @@ export default function AuthModal({ isOpen, onClose }) {
               </button>
             </div>
 
-            {error && <div style={{ background: 'var(--ck-achaar-red)', color: 'white', padding: '12px', borderRadius: '12px', fontSize: '13px', marginBottom: '16px', fontWeight: 600 }}>{error}</div>}
+            {error && (
+              <div style={{ background: 'var(--ck-achaar-red)', color: 'white', padding: '12px', borderRadius: '12px', fontSize: '13px', marginBottom: '16px', fontWeight: 600 }}>
+                {error}
+              </div>
+            )}
 
             {step === 'options' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <p style={{ fontSize: '14px', color: 'var(--ck-ink-soft)', margin: '0 0 8px', textAlign: 'center' }}>Sign in to earn free Kotas and skip the queue.</p>
-                
-                <button onClick={handleGoogle} style={{ width: '100%', padding: '16px', background: 'white', color: 'var(--ck-ink)', borderRadius: '16px', fontWeight: 700, border: '1px solid var(--ck-border)', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '12px', fontSize: '16px', boxShadow: '0 2px 10px rgba(0,0,0,0.05)' }}>
-                  <GoogleIcon /> Continue with Google
+                <p style={{ fontSize: '14px', color: 'var(--ck-ink-soft)', margin: '0 0 8px', textAlign: 'center' }}>
+                  Sign in with Google to auto-fill your details and earn Kota Rewards.
+                </p>
+
+                <button
+                  onClick={handleGoogle}
+                  disabled={loading}
+                  style={{ width: '100%', padding: '16px', background: 'white', color: 'var(--ck-ink)', borderRadius: '16px', fontWeight: 700, border: '1px solid var(--ck-border)', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '12px', fontSize: '16px', boxShadow: '0 2px 10px rgba(0,0,0,0.05)', cursor: 'pointer' }}
+                >
+                  {loading ? <Loader2 size={20} className="animate-spin" /> : <GoogleIcon />}
+                  Continue with Google
                 </button>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '16px', margin: '8px 0' }}>
@@ -89,8 +134,11 @@ export default function AuthModal({ isOpen, onClose }) {
                   <div style={{ flex: 1, height: '1px', background: 'var(--ck-border)' }} />
                 </div>
 
-                <button onClick={() => setStep('email')} style={{ width: '100%', padding: '16px', background: 'var(--ck-brand-deep)', color: 'white', borderRadius: '16px', fontWeight: 700, border: 'none', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', fontSize: '16px' }}>
-                  <Mail size={20} /> Continue with Email
+                <button
+                  onClick={() => setStep('email')}
+                  style={{ width: '100%', padding: '14px', background: 'var(--ck-cream)', color: 'var(--ck-ink)', borderRadius: '16px', fontWeight: 700, border: '1px solid var(--ck-border)', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', fontSize: '14px', cursor: 'pointer' }}
+                >
+                  <Mail size={18} /> Continue with Email Code
                 </button>
               </div>
             )}
@@ -102,7 +150,7 @@ export default function AuthModal({ isOpen, onClose }) {
                   <input type="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} style={{ background: 'transparent', border: 'none', outline: 'none', width: '100%', fontSize: '16px', color: 'var(--ck-ink)' }} required autoFocus />
                 </div>
                 <button type="submit" disabled={loading} style={{ width: '100%', padding: '16px', background: 'var(--ck-brand-deep)', color: 'white', borderRadius: '16px', fontWeight: 700, border: 'none', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px' }}>
-                  {loading ? <Loader2 size={20} className="spin" /> : 'Send Login Code'}
+                  {loading ? <Loader2 size={20} className="animate-spin" /> : 'Send Login Code'}
                 </button>
               </form>
             )}
@@ -112,7 +160,7 @@ export default function AuthModal({ isOpen, onClose }) {
                 <p style={{ fontSize: '14px', color: 'var(--ck-ink-soft)', marginBottom: '16px', textAlign: 'center' }}>We sent a 6-digit code to <strong>{email}</strong>.</p>
                 <input type="text" placeholder="123456" value={otp} onChange={e => setOtp(e.target.value)} maxLength={6} style={{ width: '100%', background: 'var(--ck-cream)', border: '1px solid var(--ck-border)', borderRadius: '16px', padding: '20px', fontSize: '28px', textAlign: 'center', letterSpacing: '12px', fontWeight: 800, marginBottom: '16px', color: 'var(--ck-ink)' }} required autoFocus />
                 <button type="submit" disabled={loading} style={{ width: '100%', padding: '16px', background: 'var(--ck-brand-deep)', color: 'white', borderRadius: '16px', fontWeight: 700, border: 'none', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px' }}>
-                  {loading ? <Loader2 size={20} className="spin" /> : 'Verify & Sign In'}
+                  {loading ? <Loader2 size={20} className="animate-spin" /> : 'Verify & Sign In'}
                 </button>
               </form>
             )}

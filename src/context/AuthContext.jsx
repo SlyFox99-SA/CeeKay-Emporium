@@ -1,6 +1,7 @@
-/* eslint-disable react-hooks/set-state-in-effect */
+﻿/* eslint-disable react-hooks/set-state-in-effect */
 import { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { getProfile as getLocalProfile, saveProfile as saveLocalProfile } from '../services/customerService';
 
 const AuthContext = createContext(null);
 
@@ -40,7 +41,7 @@ export function AuthProvider({ children }) {
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       setUser(session?.user ?? null);
-      
+
       if (session?.user) {
         fetchProfile(session.user.id).then(() => setLoading(false));
       } else {
@@ -48,7 +49,6 @@ export function AuthProvider({ children }) {
         setLoading(false);
       }
 
-      // FIXED: Removed the extra # to prevent double-hash bug
       if (event === 'PASSWORD_RECOVERY') {
         window.location.hash = '/admin/reset-password';
       }
@@ -62,9 +62,13 @@ export function AuthProvider({ children }) {
   }, [user, profile]);
 
   const signInWithGoogle = async () => {
+    const returnUrl = typeof window !== 'undefined' ? window.location.href : undefined;
     return await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: window.location.origin }
+      options: {
+        redirectTo: returnUrl,
+        queryParams: { prompt: 'select_account' },
+      },
     });
   };
 
@@ -76,6 +80,39 @@ export function AuthProvider({ children }) {
     return await supabase.auth.verifyOtp({ email, token, type: 'email' });
   };
 
+  const saveCustomerDetails = async ({ name, phone }) => {
+    const cleanName = (name || '').trim();
+    const cleanPhone = (phone || '').trim();
+    const existingLocal = getLocalProfile() || {};
+    const mergedLocal = {
+      ...existingLocal,
+      ...(cleanName ? { name: cleanName } : {}),
+      ...(cleanPhone ? { phone: cleanPhone } : {}),
+    };
+    saveLocalProfile(mergedLocal);
+
+    if (user?.id) {
+      const updates = {};
+      if (cleanName) updates.full_name = cleanName;
+      if (cleanPhone) updates.phone = cleanPhone;
+
+      if (Object.keys(updates).length > 0) {
+        const { data, error } = await supabase
+          .from('profiles')
+          .update(updates)
+          .eq('id', user.id)
+          .select()
+          .maybeSingle();
+
+        if (!error && data) {
+          setProfile(data);
+        } else if (!error) {
+          setProfile((prev) => ({ ...(prev || {}), ...updates }));
+        }
+      }
+    }
+  };
+
   const signOut = async () => {
     await supabase.auth.signOut();
     setUser(null);
@@ -83,7 +120,18 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, signInWithGoogle, signInWithEmail, verifyOtp, signOut }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        profile,
+        loading,
+        signInWithGoogle,
+        signInWithEmail,
+        verifyOtp,
+        saveCustomerDetails,
+        signOut,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
