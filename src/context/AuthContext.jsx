@@ -1,6 +1,6 @@
 ﻿/* eslint-disable react-hooks/set-state-in-effect */
 import { createContext, useContext, useEffect, useState } from 'react';
-import { supabase, getDeviceId } from '../lib/supabase';
+import { supabase } from '../lib/supabase';
 import { getProfile as getLocalProfile, saveProfile as saveLocalProfile } from '../services/customerService';
 
 const AuthContext = createContext(null);
@@ -9,20 +9,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
-
-  const claimGuestOrders = async (userId) => {
-    const deviceId = getDeviceId();
-    if (!userId || !deviceId) return;
-    try {
-      await supabase
-        .from('orders')
-        .update({ user_id: userId })
-        .eq('device_id', deviceId)
-        .is('user_id', null);
-    } catch {
-      /* ignore if RLS blocks or no guest orders */
-    }
-  };
+  const [hasProfilePhoneCol, setHasProfilePhoneCol] = useState(null);
 
   const fetchProfile = async (userId) => {
     if (!userId) {
@@ -36,10 +23,13 @@ export function AuthProvider({ children }) {
         .eq('id', userId)
         .maybeSingle();
       if (error) throw error;
-      setProfile(data);
+      if (data && hasProfilePhoneCol === null) {
+        setHasProfilePhoneCol(Object.prototype.hasOwnProperty.call(data, 'phone'));
+      }
+      setProfile(data || {});
     } catch (err) {
       console.error('Failed to fetch profile:', err);
-      setProfile(null);
+      setProfile({});
     }
   };
 
@@ -47,8 +37,7 @@ export function AuthProvider({ children }) {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setUser(session?.user ?? null);
       if (session?.user) {
-        claimGuestOrders(session.user.id);
-        fetchProfile(session.user.id);
+        fetchProfile(session.user.id).then(() => setLoading(false));
       } else {
         setLoading(false);
       }
@@ -58,7 +47,6 @@ export function AuthProvider({ children }) {
       setUser(session?.user ?? null);
 
       if (session?.user) {
-        claimGuestOrders(session.user.id);
         fetchProfile(session.user.id).then(() => setLoading(false));
       } else {
         setProfile(null);
@@ -72,10 +60,6 @@ export function AuthProvider({ children }) {
 
     return () => subscription.unsubscribe();
   }, []);
-
-  useEffect(() => {
-    if (user && profile !== null) setLoading(false);
-  }, [user, profile]);
 
   const signInWithGoogle = async () => {
     const returnUrl = typeof window !== 'undefined' ? window.location.href : undefined;
@@ -108,23 +92,41 @@ export function AuthProvider({ children }) {
     saveLocalProfile(mergedLocal);
 
     if (user?.id) {
-      const updates = {};
-      if (cleanName) updates.full_name = cleanName;
-      if (cleanPhone) updates.phone = cleanPhone;
+      const nextLocalProfile = { ...(profile || {}), ...mergedLocal };
+      if (cleanName) nextLocalProfile.full_name = cleanName;
+      if (cleanPhone) nextLocalProfile.phone = cleanPhone;
+      setProfile(nextLocalProfile);
 
-      if (Object.keys(updates).length > 0) {
-        const { data, error } = await supabase
-          .from('profiles')
-          .update(updates)
-          .eq('id', user.id)
-          .select()
-          .maybeSingle();
-
-        if (!error && data) {
-          setProfile(data);
-        } else if (!error) {
-          setProfile((prev) => ({ ...(prev || {}), ...updates }));
+      try {
+        const metaUpdates = {};
+        if (cleanName) metaUpdates.full_name = cleanName;
+        if (cleanPhone) metaUpdates.phone = cleanPhone;
+        if (Object.keys(metaUpdates).length > 0) {
+          await supabase.auth.updateUser({ data: metaUpdates });
         }
+      } catch {
+        /* ignore metadata update issues */
+      }
+
+      try {
+        const dbRow = { id: user.id };
+        if (cleanName) dbRow.full_name = cleanName;
+        if (cleanPhone && hasProfilePhoneCol !== false) {
+          dbRow.phone = cleanPhone;
+        }
+        if (Object.keys(dbRow).length > 1) {
+          const { data, error } = await supabase
+            .from('profiles')
+            .upsert(dbRow, { onConflict: 'id' })
+            .select()
+            .maybeSingle();
+          if (!error && data) {
+            setHasProfilePhoneCol(Object.prototype.hasOwnProperty.call(data, 'phone'));
+            setProfile((prev) => ({ ...mergedLocal, ...(prev || {}), ...data }));
+          }
+        }
+      } catch {
+        /* local storage + metadata remain saved */
       }
     }
   };
