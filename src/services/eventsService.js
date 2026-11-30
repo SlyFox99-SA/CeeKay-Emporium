@@ -1,4 +1,4 @@
-﻿import { supabase } from '../lib/supabase';
+﻿import { supabase, isTableMissing, markTableMissing, isMissingTableError } from '../lib/supabase';
 
 const STORAGE_KEY = 'ceekay-events';
 
@@ -23,16 +23,20 @@ export function saveLocalEvents(events) {
 
 export async function fetchStoreEvents(storeId) {
   const local = getLocalEvents();
-  try {
-    let query = supabase.from('store_events').select('*').order('event_date', { ascending: true });
-    if (storeId) query = query.eq('store_id', storeId);
-    const { data, error } = await query;
-    if (!error && Array.isArray(data) && data.length > 0) {
-      saveLocalEvents(data);
-      return data;
+  if (!isTableMissing('store_events')) {
+    try {
+      let query = supabase.from('store_events').select('*').order('event_date', { ascending: true });
+      if (storeId) query = query.eq('store_id', storeId);
+      const { data, error } = await query;
+      if (error && isMissingTableError(error)) {
+        markTableMissing('store_events');
+      } else if (!error && Array.isArray(data) && data.length > 0) {
+        saveLocalEvents(data);
+        return data;
+      }
+    } catch {
+      /* fallback to local calendar */
     }
-  } catch {
-    /* fallback to local calendar */
   }
   return storeId ? local.filter((ev) => !ev.store_id || ev.store_id === storeId) : local;
 }
@@ -51,10 +55,13 @@ export async function addStoreEvent(eventInput) {
   const updated = [...current, nextItem].sort((a, b) => (a.event_date || '').localeCompare(b.event_date || ''));
   saveLocalEvents(updated);
 
-  try {
-    await supabase.from('store_events').insert([nextItem]);
-  } catch {
-    /* local storage already saved */
+  if (!isTableMissing('store_events')) {
+    try {
+      const { error } = await supabase.from('store_events').insert([nextItem]);
+      if (error && isMissingTableError(error)) markTableMissing('store_events');
+    } catch {
+      /* local storage already saved */
+    }
   }
 
   return updated;
@@ -64,10 +71,13 @@ export async function removeStoreEvent(id) {
   const updated = getLocalEvents().filter((ev) => ev.id !== id);
   saveLocalEvents(updated);
 
-  try {
-    await supabase.from('store_events').delete().eq('id', id);
-  } catch {
-    /* local storage already updated */
+  if (!isTableMissing('store_events')) {
+    try {
+      const { error } = await supabase.from('store_events').delete().eq('id', id);
+      if (error && isMissingTableError(error)) markTableMissing('store_events');
+    } catch {
+      /* local storage already updated */
+    }
   }
 
   return updated;

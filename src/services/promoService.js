@@ -1,16 +1,18 @@
- 
-import { supabase } from '../lib/supabase';
+﻿import { supabase, isTableMissing, markTableMissing, isMissingTableError } from '../lib/supabase';
 
 export async function validatePromo(code) {
-  if (!code) return null;
-  
+  if (!code || isTableMissing('promos')) return null;
+
   const { data, error } = await supabase
     .from('promos')
     .select('*')
     .eq('code', code.trim().toUpperCase())
     .eq('active', true)
-    .maybeSingle(); // FIXED: Gracefully handles invalid codes without 406
+    .maybeSingle();
 
-  if (error || !data) return null;
-  return data;
+  if (error) {
+    if (isMissingTableError(error)) markTableMissing('promos');
+    return null;
+  }
+  return data || null;
 }
