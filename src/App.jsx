@@ -1,4 +1,4 @@
-/* eslint-disable react-hooks/set-state-in-effect */
+﻿/* eslint-disable react-hooks/set-state-in-effect */
 import { useEffect, useState } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -24,6 +24,7 @@ import AdminMenu from './pages/admin/AdminMenu';
 
 import AdminFinance from './pages/admin/AdminFinance';
 import AdminCOS from './pages/admin/AdminCOS'; // <-- ADDED IMPORT
+import AdminEvents from './pages/admin/AdminEvents';
 import AdminOrders from './pages/admin/AdminOrders';
 import AdminStores from './pages/admin/AdminStores';
 import AdminStaff from './pages/admin/AdminStaff';
@@ -112,7 +113,7 @@ function AppRoutes() {
                     <Route index element={<AdminDashboard />} />
                     <Route path="menu" element={<AdminMenu />} />
                     <Route path="finance" element={<AdminFinance />} />
-                    <Route path="cos" element={<AdminCOS />} /> {/* <-- ADDED ROUTE */}
+                    <Route path="cos" element={<AdminCOS />} /> {/* <-- ADDED ROUTE */}`n                    <Route path="events" element={<AdminEvents />} />
                     
                     {/* Added POS inside admin so the sidebar stays for admins */}
                     <Route path="pos" element={<AdminPOS />} />
@@ -142,3 +143,5 @@ function AppRoutes() {
   );
 }
 export default AppRoutes;
+
+

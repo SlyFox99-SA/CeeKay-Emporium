@@ -24,18 +24,26 @@ function buildPickupSummary(customer) {
   }
   const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
   const dateStr = mode === 'tomorrow' ? tomorrow : (customer.scheduledDate || tomorrow);
-  const slot = customer.timeMode === 'custom'
-    ? (customer.customTime || '14:30')
-    : (customer.scheduledSlot || '14:00 – 15:00');
-  const eventLabel = (customer.eventLabel || '').trim();
-  const prefix = mode === 'tomorrow' ? `Tomorrow (${dateStr})` : dateStr;
-  const labelPart = eventLabel ? `${eventLabel} • ` : '';
+  const forEvent = Boolean(customer.matchedEventTitle && customer.forEventChoice === true);
+  const eventLabel = forEvent ? customer.matchedEventTitle : null;
+
+  const hasExplicitTime =
+    (!forEvent || !customer.matchedEventAllDay || customer.wantsTimeSlot) &&
+    (customer.timeMode === 'custom' || customer.wantsTimeSlot || !forEvent);
+
+  const timeStr = hasExplicitTime
+    ? (customer.timeMode === 'custom' ? (customer.customTime || '14:30') : (customer.scheduledSlot || '14:00 – 15:00'))
+    : 'All-Day Event';
+
+  const dayLabel = mode === 'tomorrow' ? `Tomorrow (${dateStr})` : dateStr;
+  const eventPart = eventLabel ? ` • ${eventLabel}` : '';
+
   return {
     isPreorder: true,
-    pickupTime: `Pre-Order: ${prefix} • ${labelPart}${slot}`,
+    pickupTime: `${dayLabel}${eventPart} • ${timeStr}`,
     scheduledDate: dateStr,
-    scheduledSlot: slot,
-    eventLabel: eventLabel || null,
+    scheduledSlot: hasExplicitTime ? timeStr : null,
+    eventLabel,
   };
 }
 
@@ -259,7 +267,7 @@ export default function MobileCartSidebar({ open, onClose, onToast = () => {} })
               <Check size={40} strokeWidth={3} />
             </motion.div>
             <h2 style={{ fontFamily: 'var(--ck-font-serif)', fontSize: '32px', margin: '0 0 8px' }}>Order received!</h2>
-            <p style={{ color: 'var(--ck-ink-soft)', marginBottom: '32px', fontSize: '15px' }}>We'll have it ready for your selected time. You can track the status live.</p>
+            <p style={{ color: 'var(--ck-ink-soft)', marginBottom: '32px', fontSize: '15px' }}>We&apos;ll have it ready for your selected time. You can track the status live.</p>
 
             <div style={{ width: '100%', marginTop: 'auto', paddingTop: '20px' }}>
               <button
@@ -285,4 +293,3 @@ export default function MobileCartSidebar({ open, onClose, onToast = () => {} })
     </>
   );
 }
-

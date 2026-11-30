@@ -1,6 +1,7 @@
-﻿import { useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { ArrowLeft, User, Phone, CheckCircle2, Pencil, Calendar, Sparkles, Clock } from 'lucide-react';
 import { useStore } from '../../../context/StoreContext';
+import { fetchStoreEvents, findEventForDate } from '../../../services/eventsService';
 
 const TIME_SLOTS = ['12:00 – 13:00', '14:00 – 15:00', '16:00 – 17:00', '18:00 – 19:00', '20:00 – 21:00'];
 
@@ -53,22 +54,48 @@ function parseStoreWindow(hoursLabel) {
 
 export default function CheckoutForm({ cart, total, customer, setCustomer, onBack, onSubmit, isPlacing, isSignedIn = false }) {
   const { store } = useStore();
-  const hasSavedName = Boolean(customer.name && customer.name.trim());
-  const hasSavedPhone = Boolean(customer.phone && customer.phone.trim().length >= 9);
+  const [events, setEvents] = useState([]);
   const [editingContact, setEditingContact] = useState(false);
 
-  const scheduleMode = customer.scheduleMode || 'asap';
+  useEffect(() => {
+    let active = true;
+    const load = () => fetchStoreEvents(store?.id).then((list) => { if (active) setEvents(list); });
+    load();
+    window.addEventListener('ceekay_events_updated', load);
+    return () => {
+      active = false;
+      window.removeEventListener('ceekay_events_updated', load);
+    };
+  }, [store?.id]);
+
+  const hasSavedName = Boolean(customer.name && customer.name.trim());
+  const hasSavedPhone = Boolean(customer.phone && customer.phone.trim().length >= 9);
+
+  const scheduleMode = customer.scheduleMode || 'asap'; // 'asap' | 'tomorrow' | 'date'
   const scheduledDate = customer.scheduledDate || getTomorrowIso();
+  const activeDate = scheduleMode === 'tomorrow' ? getTomorrowIso() : scheduledDate;
+  const matchedEvent = scheduleMode !== 'asap' ? findEventForDate(events, activeDate, store?.id) : null;
+
+  const forEventChoice = customer.forEventChoice; // true | false | undefined
+  const isForEvent = Boolean(matchedEvent && forEventChoice === true);
+  const isAllDayEvent = Boolean(isForEvent && matchedEvent?.is_all_day);
+
+  const wantsTimeSlot = Boolean(customer.wantsTimeSlot);
   const timeMode = customer.timeMode || 'slot'; // 'slot' | 'custom'
   const scheduledSlot = customer.scheduledSlot || '14:00 – 15:00';
   const customTime = customer.customTime || '14:30';
-  const eventLabel = customer.eventLabel || '';
 
   const storeWindow = parseStoreWindow(store?.hours_label);
   const isStoreClosed = store?.status === 'closed';
 
+  const showTimePicker =
+    scheduleMode !== 'asap' &&
+    !isAllDayEvent &&
+    (!matchedEvent || forEventChoice === false || wantsTimeSlot);
+
   const customMins = toMinutes(customTime);
   const isCustomOutsideHours =
+    showTimePicker &&
     timeMode === 'custom' &&
     (customMins === null || customMins < storeWindow.openMin || customMins > storeWindow.closeMin);
 
@@ -86,9 +113,19 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
       timeMode: prev.timeMode || 'slot',
       scheduledSlot: prev.scheduledSlot || '14:00 – 15:00',
       customTime: prev.customTime || '14:30',
-      eventLabel: prev.eventLabel || '',
       ...patch,
     }));
+  };
+
+  const handleDateChange = (nextDate) => {
+    const ev = findEventForDate(events, nextDate, store?.id);
+    setSchedule({
+      scheduledDate: nextDate,
+      matchedEventTitle: ev ? ev.title : null,
+      matchedEventAllDay: ev ? Boolean(ev.is_all_day) : false,
+      forEventChoice: ev ? undefined : false,
+      wantsTimeSlot: !ev,
+    });
   };
 
   const inputStyle = {
@@ -122,7 +159,7 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
         <div style={{ background: 'white', borderRadius: '18px', padding: '16px', marginBottom: '14px', border: '1px solid var(--ck-border)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '10px', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 800, color: 'var(--ck-ink)' }}>
-              <Calendar size={15} color="var(--ck-brand-deep)" /> When should your food be ready?
+              <Calendar size={15} color="var(--ck-brand-deep)" /> When are you ordering for?
             </div>
             <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--ck-ink-soft)', background: 'var(--ck-cream)', padding: '3px 8px', borderRadius: '99px' }}>
               Hours: {storeWindow.label}
@@ -133,14 +170,31 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
             {[
               { id: 'asap', label: 'ASAP' },
               { id: 'tomorrow', label: 'Tomorrow' },
-              { id: 'event', label: 'Event / Date' },
+              { id: 'date', label: 'Pick Date' },
             ].map((opt) => {
               const active = scheduleMode === opt.id;
               return (
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => setSchedule({ scheduleMode: opt.id })}
+                  onClick={() => {
+                    if (opt.id === 'asap') {
+                      setSchedule({ scheduleMode: 'asap', matchedEventTitle: null, forEventChoice: false });
+                    } else if (opt.id === 'tomorrow') {
+                      const tDate = getTomorrowIso();
+                      const ev = findEventForDate(events, tDate, store?.id);
+                      setSchedule({
+                        scheduleMode: 'tomorrow',
+                        scheduledDate: tDate,
+                        matchedEventTitle: ev ? ev.title : null,
+                        matchedEventAllDay: ev ? Boolean(ev.is_all_day) : false,
+                        forEventChoice: ev ? undefined : false,
+                        wantsTimeSlot: !ev,
+                      });
+                    } else {
+                      handleDateChange(scheduledDate);
+                    }
+                  }}
                   style={{
                     padding: '10px 8px',
                     borderRadius: '99px',
@@ -160,107 +214,164 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
 
           {scheduleMode === 'asap' && isStoreClosed && (
             <div style={{ marginTop: '10px', background: 'rgba(229, 57, 53, 0.08)', color: '#c62828', borderRadius: '12px', padding: '10px 12px', fontSize: '12px', fontWeight: 700 }}>
-              Store is currently marked closed ({storeWindow.label}). Choose Tomorrow or Event / Date to pre-order.
+              Store is currently marked closed ({storeWindow.label}). Choose Tomorrow or Pick Date to pre-order.
             </div>
           )}
 
           {scheduleMode !== 'asap' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '4px' }}>
-              <div style={{ background: 'var(--ck-cream)', borderRadius: '12px', padding: '10px 12px', fontSize: '12px', color: 'var(--ck-ink-soft)', display: 'flex', alignItems: 'center', gap: '8px', lineHeight: 1.4 }}>
-                <Sparkles size={15} color="var(--ck-brand-deep)" style={{ flexShrink: 0 }} />
-                <span>Food prepared ahead of time so you can enjoy the music & vibe without waiting.</span>
-              </div>
-
-              {scheduleMode === 'event' && (
+              {scheduleMode === 'date' && (
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--ck-ink-soft)', marginBottom: '4px' }}>Event / Chillaz Name (optional)</label>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--ck-ink-soft)', marginBottom: '4px' }}>Select Date</label>
                   <input
-                    type="text"
-                    placeholder="e.g. Sunday Chillaz, Get-Together"
-                    value={eventLabel}
-                    onChange={(e) => setSchedule({ eventLabel: e.target.value })}
+                    type="date"
+                    min={getTomorrowIso()}
+                    value={scheduledDate}
+                    onChange={(e) => handleDateChange(e.target.value)}
                     style={inputStyle}
                   />
                 </div>
               )}
 
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--ck-ink-soft)', marginBottom: '4px' }}>
-                  {scheduleMode === 'tomorrow' ? 'Tomorrow Date' : 'Event / Pickup Date'}
-                </label>
-                <input
-                  type="date"
-                  min={getTomorrowIso()}
-                  value={scheduleMode === 'tomorrow' ? getTomorrowIso() : scheduledDate}
-                  readOnly={scheduleMode === 'tomorrow'}
-                  onChange={(e) => setSchedule({ scheduledDate: e.target.value })}
-                  style={{ ...inputStyle, background: scheduleMode === 'tomorrow' ? 'var(--ck-cream)' : 'white' }}
-                />
-              </div>
+              {matchedEvent && (
+                <div style={{ background: 'var(--ck-cream)', borderRadius: '14px', padding: '12px', border: '1px solid var(--ck-border)' }}>
+                  <div style={{ fontSize: '12px', fontWeight: 800, color: 'var(--ck-brand-deep)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Sparkles size={14} /> {matchedEvent.title} ({activeDate})
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--ck-ink-soft)', marginBottom: '10px' }}>
+                    Are you ordering for this event?
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSchedule({
+                          forEventChoice: true,
+                          matchedEventTitle: matchedEvent.title,
+                          matchedEventAllDay: Boolean(matchedEvent.is_all_day),
+                          wantsTimeSlot: false,
+                        })
+                      }
+                      style={{
+                        flex: 1,
+                        padding: '8px 10px',
+                        borderRadius: '99px',
+                        border: forEventChoice === true ? '1.5px solid var(--ck-brand-deep)' : '1px solid var(--ck-border)',
+                        background: forEventChoice === true ? 'var(--ck-brand-deep)' : 'white',
+                        color: forEventChoice === true ? 'white' : 'var(--ck-ink)',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Yes, for event
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSchedule({
+                          forEventChoice: false,
+                          matchedEventTitle: null,
+                          matchedEventAllDay: false,
+                          wantsTimeSlot: true,
+                        })
+                      }
+                      style={{
+                        flex: 1,
+                        padding: '8px 10px',
+                        borderRadius: '99px',
+                        border: forEventChoice === false ? '1.5px solid var(--ck-brand-deep)' : '1px solid var(--ck-border)',
+                        background: forEventChoice === false ? 'var(--ck-brand-deep)' : 'white',
+                        color: forEventChoice === false ? 'white' : 'var(--ck-ink)',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      No, regular order
+                    </button>
+                  </div>
+                </div>
+              )}
 
-              <div>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px', fontWeight: 700, color: 'var(--ck-ink-soft)', marginBottom: '6px' }}>
-                  <Clock size={13} /> Collection Time ({storeWindow.openStr} – {storeWindow.closeStr})
-                </label>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                  {TIME_SLOTS.map((slot) => {
-                    const selected = timeMode === 'slot' && scheduledSlot === slot;
-                    return (
-                      <button
-                        key={slot}
-                        type="button"
-                        onClick={() => setSchedule({ timeMode: 'slot', scheduledSlot: slot })}
-                        style={{
-                          padding: '7px 11px',
-                          borderRadius: '99px',
-                          border: selected ? '1.5px solid var(--ck-brand-deep)' : '1px solid var(--ck-border)',
-                          background: selected ? 'var(--ck-brand-deep)' : 'var(--ck-cream)',
-                          color: selected ? 'white' : 'var(--ck-ink)',
-                          fontSize: '12px',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        {slot}
-                      </button>
-                    );
-                  })}
+              {isForEvent && matchedEvent?.is_all_day && !wantsTimeSlot && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', background: 'var(--ck-cream)', borderRadius: '12px', padding: '10px 12px', fontSize: '12px', color: 'var(--ck-ink-soft)' }}>
+                  <span>All-day event: no fixed pickup slot required.</span>
                   <button
                     type="button"
-                    onClick={() => setSchedule({ timeMode: 'custom' })}
-                    style={{
-                      padding: '7px 11px',
-                      borderRadius: '99px',
-                      border: timeMode === 'custom' ? '1.5px solid var(--ck-brand-deep)' : '1px solid var(--ck-border)',
-                      background: timeMode === 'custom' ? 'var(--ck-brand-deep)' : 'var(--ck-cream)',
-                      color: timeMode === 'custom' ? 'white' : 'var(--ck-ink)',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
+                    onClick={() => setSchedule({ wantsTimeSlot: true })}
+                    style={{ background: 'transparent', border: 'none', color: 'var(--ck-brand-deep)', fontWeight: 800, fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap' }}
                   >
-                    Custom Time
+                    + Set time
                   </button>
                 </div>
+              )}
 
-                {timeMode === 'custom' && (
-                  <div style={{ marginTop: '8px' }}>
-                    <input
-                      type="time"
-                      min={storeWindow.openStr}
-                      max={storeWindow.closeStr}
-                      value={customTime}
-                      onChange={(e) => setSchedule({ customTime: e.target.value })}
-                      style={inputStyle}
-                    />
-                    {isCustomOutsideHours && (
-                      <div style={{ marginTop: '6px', fontSize: '12px', fontWeight: 700, color: '#c62828' }}>
-                        Pick a time between {storeWindow.openStr} and {storeWindow.closeStr}.
-                      </div>
-                    )}
+              {showTimePicker && (
+                <div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px', fontWeight: 700, color: 'var(--ck-ink-soft)', marginBottom: '6px' }}>
+                    <Clock size={13} /> Ready By ({storeWindow.openStr} – {storeWindow.closeStr})
+                  </label>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    {TIME_SLOTS.map((slot) => {
+                      const selected = timeMode === 'slot' && scheduledSlot === slot;
+                      return (
+                        <button
+                          key={slot}
+                          type="button"
+                          onClick={() => setSchedule({ timeMode: 'slot', scheduledSlot: slot })}
+                          style={{
+                            padding: '7px 11px',
+                            borderRadius: '99px',
+                            border: selected ? '1.5px solid var(--ck-brand-deep)' : '1px solid var(--ck-border)',
+                            background: selected ? 'var(--ck-brand-deep)' : 'var(--ck-cream)',
+                            color: selected ? 'white' : 'var(--ck-ink)',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {slot}
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => setSchedule({ timeMode: 'custom' })}
+                      style={{
+                        padding: '7px 11px',
+                        borderRadius: '99px',
+                        border: timeMode === 'custom' ? '1.5px solid var(--ck-brand-deep)' : '1px solid var(--ck-border)',
+                        background: timeMode === 'custom' ? 'var(--ck-brand-deep)' : 'var(--ck-cream)',
+                        color: timeMode === 'custom' ? 'white' : 'var(--ck-ink)',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Custom Time
+                    </button>
                   </div>
-                )}
-              </div>
+
+                  {timeMode === 'custom' && (
+                    <div style={{ marginTop: '8px' }}>
+                      <input
+                        type="time"
+                        min={storeWindow.openStr}
+                        max={storeWindow.closeStr}
+                        value={customTime}
+                        onChange={(e) => setSchedule({ customTime: e.target.value })}
+                        style={inputStyle}
+                      />
+                      {isCustomOutsideHours && (
+                        <div style={{ marginTop: '6px', fontSize: '12px', fontWeight: 700, color: '#c62828' }}>
+                          Pick a time between {storeWindow.openStr} and {storeWindow.closeStr}.
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -329,7 +440,7 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
             cursor: isSubmitDisabled ? 'not-allowed' : 'pointer',
           }}
         >
-          {isPlacing ? 'Processing...' : scheduleMode === 'asap' ? 'Place Order' : 'Confirm Pre-Order'}
+          {isPlacing ? 'Processing...' : scheduleMode === 'asap' ? 'Place Order' : 'Confirm Order'}
         </button>
       </div>
     </div>
