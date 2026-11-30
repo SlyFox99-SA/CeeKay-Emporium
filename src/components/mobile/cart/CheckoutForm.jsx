@@ -1,5 +1,5 @@
-﻿import { useEffect, useState } from 'react';
-import { ArrowLeft, User, Phone, CheckCircle2, Pencil, Calendar, Sparkles, Clock } from 'lucide-react';
+﻿import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, User, Phone, CheckCircle2, Pencil, Calendar, Sparkles, Clock, Flame } from 'lucide-react';
 import { useStore } from '../../../context/StoreContext';
 import { fetchStoreEvents, findEventForDate } from '../../../services/eventsService';
 
@@ -9,6 +9,18 @@ function getTomorrowIso() {
   const d = new Date();
   d.setDate(d.getDate() + 1);
   return d.toISOString().split('T')[0];
+}
+
+function getDayOffsetIso(daysAhead) {
+  const d = new Date();
+  d.setDate(d.getDate() + daysAhead);
+  return d.toISOString().split('T')[0];
+}
+
+function estimatePrepMinutes(cart = []) {
+  const totalQty = cart.reduce((sum, item) => sum + Math.max(1, Number(item.qty || 1)), 0);
+  if (totalQty <= 1) return 20;
+  return 20 + (totalQty - 1) * 5;
 }
 
 function toMinutes(hhmm) {
@@ -56,6 +68,7 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
   const { store } = useStore();
   const [events, setEvents] = useState([]);
   const [editingContact, setEditingContact] = useState(false);
+  const dateInputRef = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -87,6 +100,7 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
 
   const storeWindow = parseStoreWindow(store?.hours_label);
   const isStoreClosed = store?.status === 'closed';
+  const estPrepMins = estimatePrepMinutes(cart);
 
   const showTimePicker =
     scheduleMode !== 'asap' &&
@@ -118,8 +132,10 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
   };
 
   const handleDateChange = (nextDate) => {
+    if (!nextDate) return;
     const ev = findEventForDate(events, nextDate, store?.id);
     setSchedule({
+      scheduleMode: 'date',
       scheduledDate: nextDate,
       matchedEventTitle: ev ? ev.title : null,
       matchedEventAllDay: ev ? Boolean(ev.is_all_day) : false,
@@ -166,7 +182,7 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
             </span>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginBottom: scheduleMode === 'asap' ? '0' : '12px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginBottom: scheduleMode === 'asap' ? '10px' : '12px' }}>
             {[
               { id: 'asap', label: 'ASAP' },
               { id: 'tomorrow', label: 'Tomorrow' },
@@ -193,6 +209,12 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
                       });
                     } else {
                       handleDateChange(scheduledDate);
+                      setTimeout(() => {
+                        if (dateInputRef.current) {
+                          dateInputRef.current.focus();
+                          dateInputRef.current.showPicker?.();
+                        }
+                      }, 40);
                     }
                   }}
                   style={{
@@ -212,6 +234,15 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
             })}
           </div>
 
+          {scheduleMode === 'asap' && (
+            <div style={{ background: 'var(--ck-cream)', borderRadius: '12px', padding: '10px 12px', border: '1px solid var(--ck-border)', display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+              <Flame size={15} color="var(--ck-brand-deep)" style={{ flexShrink: 0, marginTop: '2px' }} />
+              <div style={{ fontSize: '12px', color: 'var(--ck-ink)', lineHeight: 1.4 }}>
+                <strong>Freshly cooked (~{estPrepMins} mins):</strong> 1 kota takes around 20 mins on the grill and scales with bigger orders &amp; rush load.
+              </div>
+            </div>
+          )}
+
           {scheduleMode === 'asap' && isStoreClosed && (
             <div style={{ marginTop: '10px', background: 'rgba(229, 57, 53, 0.08)', color: '#c62828', borderRadius: '12px', padding: '10px 12px', fontSize: '12px', fontWeight: 700 }}>
               Store is currently marked closed ({storeWindow.label}). Choose Tomorrow or Pick Date to pre-order.
@@ -222,8 +253,40 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '4px' }}>
               {scheduleMode === 'date' && (
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--ck-ink-soft)', marginBottom: '4px' }}>Select Date</label>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                    <label htmlFor="ck-pick-date" style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ck-ink)' }}>
+                      Picked Date: <span style={{ color: 'var(--ck-brand-deep)', fontWeight: 800 }}>{scheduledDate}</span>
+                    </label>
+                  </div>
+                  <div style={{ display: 'flex', gap: '6px', marginBottom: '8px', flexWrap: 'wrap' }}>
+                    {[1, 2, 3, 7].map((offset) => {
+                      const iso = getDayOffsetIso(offset);
+                      const label = offset === 1 ? 'Tomorrow' : offset === 7 ? '+1 Week' : `+${offset} Days`;
+                      const isPicked = scheduledDate === iso;
+                      return (
+                        <button
+                          key={iso}
+                          type="button"
+                          onClick={() => handleDateChange(iso)}
+                          style={{
+                            padding: '5px 10px',
+                            borderRadius: '99px',
+                            border: isPicked ? '1.5px solid var(--ck-brand-deep)' : '1px solid var(--ck-border)',
+                            background: isPicked ? 'var(--ck-brand-deep)' : 'var(--ck-cream)',
+                            color: isPicked ? 'white' : 'var(--ck-ink)',
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
                   <input
+                    id="ck-pick-date"
+                    ref={dateInputRef}
                     type="date"
                     min={getTomorrowIso()}
                     value={scheduledDate}
