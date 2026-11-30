@@ -126,14 +126,27 @@ export async function cancelOrder(orderId) {
 }
 
 export async function deleteOrder(orderId) {
-  try {
-    const { error } = await supabase.from('orders').delete().eq('id', orderId);
-    if (error) throw error;
-    return true;
-  } catch (err) {
-    console.error('deleteOrder failed:', err);
-    return false;
+  const { data, error } = await supabase
+    .from('orders')
+    .delete()
+    .eq('id', orderId)
+    .select('id');
+
+  if (error) {
+    console.error('deleteOrder failed:', error);
+    return { ok: false, deletedCount: 0, message: error.message };
   }
+
+  const deletedCount = Array.isArray(data) ? data.length : 0;
+  if (deletedCount === 0) {
+    return {
+      ok: false,
+      deletedCount: 0,
+      message: 'No row deleted in Supabase (check orders table RLS DELETE policy or ID).',
+    };
+  }
+
+  return { ok: true, deletedCount };
 }
 
 export function subscribeToOrders(callback) {

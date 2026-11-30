@@ -6,6 +6,8 @@ import { useHaptics } from '../hooks/useHaptics';
 import { playChime, primeAudio } from '../lib/chime';
 import LiquidTimer from '../components/LiquidTimer';
 
+const DANGER_RED = '#C62828';
+
 const QUEUE_FILTERS = [
   { id: 'all', label: 'All Tickets' },
   { id: 'now', label: 'ASAP Now' },
@@ -31,7 +33,8 @@ export default function Kitchen() {
 
   const [editingOrderId, setEditingOrderId] = useState(null);
   const [pickupDraft, setPickupDraft] = useState('');
-  const [confirmAction, setConfirmAction] = useState(null); // { id, type: 'cancel' | 'delete' }
+  const [confirmAction, setConfirmAction] = useState(null);
+  const [actionBanner, setActionBanner] = useState(null);
 
   const haptics = useHaptics();
   const navigate = useNavigate();
@@ -74,6 +77,7 @@ export default function Kitchen() {
   const openReschedule = (order) => {
     haptics.light();
     setConfirmAction(null);
+    setActionBanner(null);
     setEditingOrderId(order.id);
     setPickupDraft(order.customer?.pickupTime || order.pickup_time || '');
   };
@@ -84,25 +88,38 @@ export default function Kitchen() {
     haptics.success();
     setOrders(prev => prev.map(o => o.id === order.id ? { ...o, customer: { ...(o.customer || {}), pickupTime: trimmed } } : o));
     setEditingOrderId(null);
-    await rescheduleOrder(order.id, trimmed, order.customer);
+    const res = await rescheduleOrder(order.id, trimmed, order.customer);
+    setActionBanner(res ? { tone: 'ok', text: `Updated pickup for #${order.orderNumber || order.id.slice(0, 6)} to "${trimmed}".` } : { tone: 'err', text: 'Could not save pickup update.' });
   };
 
   const handleCancelOrder = async (orderId) => {
     haptics.warning?.() || haptics.light();
-    setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'cancelled' } : o));
     setConfirmAction(null);
     try {
       await cancelOrder(orderId);
+      setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'cancelled' } : o));
+      setActionBanner({ tone: 'ok', text: 'Order cancelled.' });
     } catch {
-      await updateOrderStatus(orderId, 'cancelled');
+      const updated = await updateOrderStatus(orderId, 'cancelled');
+      if (updated) {
+        setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'cancelled' } : o));
+        setActionBanner({ tone: 'ok', text: 'Order marked cancelled.' });
+      } else {
+        setActionBanner({ tone: 'err', text: 'Could not cancel order in database.' });
+      }
     }
   };
 
   const handleDeleteOrder = async (orderId) => {
     haptics.warning?.() || haptics.light();
-    setOrders(prev => prev.filter(o => o.id !== orderId));
     setConfirmAction(null);
-    await deleteOrder(orderId);
+    const result = await deleteOrder(orderId);
+    if (result?.ok) {
+      setOrders(prev => prev.filter(o => o.id !== orderId));
+      setActionBanner({ tone: 'ok', text: 'Ticket permanently deleted.' });
+    } else {
+      setActionBanner({ tone: 'err', text: result?.message || 'Delete blocked by database policy.' });
+    }
   };
 
   const columns = [
@@ -217,6 +234,25 @@ export default function Kitchen() {
       </div>
 
       <div style={{ flex: 1, overflowY: 'auto', padding: '16px', paddingBottom: 'calc(84px + env(safe-area-inset-bottom))' }}>
+        {actionBanner && (
+          <div
+            onClick={() => setActionBanner(null)}
+            style={{
+              marginBottom: '14px',
+              padding: '12px 14px',
+              borderRadius: '12px',
+              fontSize: '13px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              background: actionBanner.tone === 'err' ? '#FDECEA' : '#E8F5E9',
+              color: actionBanner.tone === 'err' ? DANGER_RED : '#1B5E20',
+              border: `1px solid ${actionBanner.tone === 'err' ? '#F5C6CB' : '#C8E6C9'}`,
+            }}
+          >
+            {actionBanner.text}
+          </div>
+        )}
+
         {currentColOrders.length === 0 ? (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '240px', color: 'var(--ck-ink-soft)', textAlign: 'center', padding: '24px' }}>
             <CheckCircle2 size={56} strokeWidth={1.25} style={{ marginBottom: '12px', opacity: 0.25 }} />
@@ -291,22 +327,22 @@ export default function Kitchen() {
                   )}
 
                   {isConfirming && (
-                    <div style={{ background: '#FFF5F5', border: '1px solid #FED7D7', borderRadius: '12px', padding: '12px', marginBottom: '12px' }}>
-                      <div style={{ fontSize: '13px', fontWeight: 800, color: 'var(--ck-achaar-red)', marginBottom: '8px' }}>
+                    <div style={{ background: '#FFF5F5', border: '1px solid #F5C6CB', borderRadius: '12px', padding: '12px', marginBottom: '12px' }}>
+                      <div style={{ fontSize: '13px', fontWeight: 800, color: DANGER_RED, marginBottom: '8px' }}>
                         {confirmAction.type === 'delete' ? 'Permanently delete this ticket?' : 'Cancel this order?'}
                       </div>
                       <div style={{ display: 'flex', gap: '8px' }}>
                         <button
                           type="button"
                           onClick={() => confirmAction.type === 'delete' ? handleDeleteOrder(order.id) : handleCancelOrder(order.id)}
-                          style={{ flex: 1, minHeight: '42px', borderRadius: '10px', border: 'none', background: 'var(--ck-achaar-red)', color: 'white', fontWeight: 800, fontSize: '13px', cursor: 'pointer' }}
+                          style={{ flex: 1, minHeight: '44px', borderRadius: '10px', border: 'none', backgroundColor: DANGER_RED, color: '#FFFFFF', fontWeight: 800, fontSize: '13px', cursor: 'pointer' }}
                         >
                           {confirmAction.type === 'delete' ? 'Yes, Delete' : 'Yes, Cancel'}
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmAction(null)}
-                          style={{ flex: 1, minHeight: '42px', borderRadius: '10px', border: '1px solid var(--ck-border)', background: 'white', color: 'var(--ck-ink)', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}
+                          style={{ flex: 1, minHeight: '44px', borderRadius: '10px', border: '1px solid var(--ck-border)', backgroundColor: '#FFFFFF', color: 'var(--ck-ink)', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}
                         >
                           Keep Order
                         </button>
@@ -341,15 +377,15 @@ export default function Kitchen() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => { haptics.light(); setEditingOrderId(null); setConfirmAction({ id: order.id, type: 'cancel' }); }}
-                        style={{ flex: 1, minHeight: '42px', background: 'white', color: 'var(--ck-achaar-red)', border: '1px solid var(--ck-border)', borderRadius: '12px', fontWeight: 700, fontSize: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px', cursor: 'pointer' }}
+                        onClick={() => { haptics.light(); setEditingOrderId(null); setActionBanner(null); setConfirmAction({ id: order.id, type: 'cancel' }); }}
+                        style={{ flex: 1, minHeight: '42px', background: 'white', color: DANGER_RED, border: '1px solid var(--ck-border)', borderRadius: '12px', fontWeight: 700, fontSize: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px', cursor: 'pointer' }}
                       >
                         <XCircle size={14} /> Cancel
                       </button>
                       <button
                         type="button"
-                        onClick={() => { haptics.light(); setEditingOrderId(null); setConfirmAction({ id: order.id, type: 'delete' }); }}
-                        style={{ minHeight: '42px', padding: '0 12px', background: 'white', color: 'var(--ck-ink-soft)', border: '1px solid var(--ck-border)', borderRadius: '12px', fontWeight: 700, fontSize: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', cursor: 'pointer' }}
+                        onClick={() => { haptics.light(); setEditingOrderId(null); setActionBanner(null); setConfirmAction({ id: order.id, type: 'delete' }); }}
+                        style={{ minHeight: '42px', padding: '0 12px', background: 'white', color: DANGER_RED, border: '1px solid #F5C6CB', borderRadius: '12px', fontWeight: 700, fontSize: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', cursor: 'pointer' }}
                       >
                         <Trash2 size={14} /> Delete
                       </button>
