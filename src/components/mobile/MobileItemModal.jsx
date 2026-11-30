@@ -3,10 +3,10 @@ import { useEffect, useState } from 'react';
 import { motion, useDragControls } from 'framer-motion';
 import { Minus, Plus, Check, AlertCircle } from 'lucide-react';
 import SoldOutBadge from './SoldOutBadge';
-import { useHaptics } from '../../../hooks/useHaptics';
+import { useHaptics } from '../../hooks/useHaptics';
 import ModifierSelector from './item-modal/ModifierSelector';
 import PreferenceSelector from './item-modal/PreferenceSelector';
-import ItemImage from '../../ItemImage';
+import ItemImage from '../ItemImage';
 
 export default function MobileItemModal({ item, onClose, onConfirm }) {
   const haptics = useHaptics();
