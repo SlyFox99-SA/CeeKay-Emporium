@@ -1,7 +1,7 @@
 ﻿import { useState, useEffect, useMemo } from 'react';
-import { ChefHat, Clock, CheckCircle2, Play, Volume2, VolumeX, ArrowLeft, LockKeyhole, Calendar } from 'lucide-react';
+import { ChefHat, Clock, CheckCircle2, Play, Volume2, VolumeX, ArrowLeft, LockKeyhole, Calendar, XCircle, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { updateOrderStatus, subscribeToOrders } from '../services/orderService';
+import { updateOrderStatus, rescheduleOrder, cancelOrder, deleteOrder, subscribeToOrders } from '../services/orderService';
 import { useHaptics } from '../hooks/useHaptics';
 import { playChime, primeAudio } from '../lib/chime';
 import LiquidTimer from '../components/LiquidTimer';
@@ -28,6 +28,10 @@ export default function Kitchen() {
   const [activeCol, setActiveCol] = useState('pending');
   const [queueFilter, setQueueFilter] = useState('all');
   const [isShiftStarted, setIsShiftStarted] = useState(false);
+
+  const [editingOrderId, setEditingOrderId] = useState(null);
+  const [pickupDraft, setPickupDraft] = useState('');
+  const [confirmAction, setConfirmAction] = useState(null); // { id, type: 'cancel' | 'delete' }
 
   const haptics = useHaptics();
   const navigate = useNavigate();
@@ -65,6 +69,40 @@ export default function Kitchen() {
     haptics.success();
     setOrders(prev => prev.map(o => o.id === id ? { ...o, status: newStatus } : o));
     await updateOrderStatus(id, newStatus);
+  };
+
+  const openReschedule = (order) => {
+    haptics.light();
+    setConfirmAction(null);
+    setEditingOrderId(order.id);
+    setPickupDraft(order.customer?.pickupTime || order.pickup_time || '');
+  };
+
+  const saveReschedule = async (order) => {
+    const trimmed = pickupDraft.trim();
+    if (!trimmed) return;
+    haptics.success();
+    setOrders(prev => prev.map(o => o.id === order.id ? { ...o, customer: { ...(o.customer || {}), pickupTime: trimmed } } : o));
+    setEditingOrderId(null);
+    await rescheduleOrder(order.id, trimmed, order.customer);
+  };
+
+  const handleCancelOrder = async (orderId) => {
+    haptics.warning?.() || haptics.light();
+    setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'cancelled' } : o));
+    setConfirmAction(null);
+    try {
+      await cancelOrder(orderId);
+    } catch {
+      await updateOrderStatus(orderId, 'cancelled');
+    }
+  };
+
+  const handleDeleteOrder = async (orderId) => {
+    haptics.warning?.() || haptics.light();
+    setOrders(prev => prev.filter(o => o.id !== orderId));
+    setConfirmAction(null);
+    await deleteOrder(orderId);
   };
 
   const columns = [
@@ -189,6 +227,9 @@ export default function Kitchen() {
             {currentColOrders.map(order => {
               const pickupText = order.customer?.pickupTime || order.pickup_time;
               const isScheduled = isScheduledOrEventOrder(order);
+              const isEditing = editingOrderId === order.id;
+              const isConfirming = confirmAction?.id === order.id;
+
               return (
                 <div key={order.id} style={{ background: 'white', borderRadius: '18px', padding: '16px', boxShadow: '0 4px 14px rgba(0,0,0,0.05)', border: isScheduled ? '1.5px solid var(--ck-warm)' : '1px solid var(--ck-border)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px', gap: '8px' }}>
@@ -212,7 +253,7 @@ export default function Kitchen() {
                     )}
                   </div>
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px', background: 'var(--ck-cream)', padding: '12px', borderRadius: '12px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '14px', background: 'var(--ck-cream)', padding: '12px', borderRadius: '12px' }}>
                     {order.items?.map((item, idx) => (
                       <div key={idx} style={{ fontSize: '15px', fontWeight: 700, color: 'var(--ck-ink)' }}>
                         <div>
@@ -228,22 +269,91 @@ export default function Kitchen() {
                     ))}
                   </div>
 
-                  <div style={{ display: 'flex', gap: '8px' }}>
+                  {isEditing && (
+                    <div style={{ background: 'var(--ck-cream)', border: '1px solid var(--ck-border)', borderRadius: '12px', padding: '12px', marginBottom: '12px' }}>
+                      <div style={{ fontSize: '12px', fontWeight: 800, color: 'var(--ck-ink)', marginBottom: '6px' }}>Update Pickup / Slot</div>
+                      <div style={{ display: 'flex', gap: '8px' }}>
+                        <input
+                          type="text"
+                          value={pickupDraft}
+                          onChange={(e) => setPickupDraft(e.target.value)}
+                          placeholder="e.g. 17:30 or ASAP"
+                          style={{ flex: 1, padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--ck-border)', fontSize: '14px', background: 'white' }}
+                        />
+                        <button type="button" onClick={() => saveReschedule(order)} style={{ padding: '10px 14px', borderRadius: '10px', border: 'none', background: 'var(--ck-brand-deep)', color: 'white', fontWeight: 800, fontSize: '13px', cursor: 'pointer' }}>
+                          Save
+                        </button>
+                        <button type="button" onClick={() => setEditingOrderId(null)} style={{ padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--ck-border)', background: 'white', color: 'var(--ck-ink-soft)', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}>
+                          Close
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {isConfirming && (
+                    <div style={{ background: '#FFF5F5', border: '1px solid #FED7D7', borderRadius: '12px', padding: '12px', marginBottom: '12px' }}>
+                      <div style={{ fontSize: '13px', fontWeight: 800, color: 'var(--ck-achaar-red)', marginBottom: '8px' }}>
+                        {confirmAction.type === 'delete' ? 'Permanently delete this ticket?' : 'Cancel this order?'}
+                      </div>
+                      <div style={{ display: 'flex', gap: '8px' }}>
+                        <button
+                          type="button"
+                          onClick={() => confirmAction.type === 'delete' ? handleDeleteOrder(order.id) : handleCancelOrder(order.id)}
+                          style={{ flex: 1, minHeight: '42px', borderRadius: '10px', border: 'none', background: 'var(--ck-achaar-red)', color: 'white', fontWeight: 800, fontSize: '13px', cursor: 'pointer' }}
+                        >
+                          {confirmAction.type === 'delete' ? 'Yes, Delete' : 'Yes, Cancel'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmAction(null)}
+                          style={{ flex: 1, minHeight: '42px', borderRadius: '10px', border: '1px solid var(--ck-border)', background: 'white', color: 'var(--ck-ink)', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}
+                        >
+                          Keep Order
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     {(order.status === 'pending' || order.status === 'placed') && (
-                      <button onClick={() => handleStatusChange(order.id, 'preparing')} style={{ flex: 1, minHeight: '50px', padding: '14px', background: 'var(--ck-brand-deep)', color: 'white', border: 'none', borderRadius: '14px', fontWeight: 800, fontSize: '15px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: 'pointer' }}>
+                      <button onClick={() => handleStatusChange(order.id, 'preparing')} style={{ width: '100%', minHeight: '50px', padding: '14px', background: 'var(--ck-brand-deep)', color: 'white', border: 'none', borderRadius: '14px', fontWeight: 800, fontSize: '15px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: 'pointer' }}>
                         <Play size={18} /> Start Prep
                       </button>
                     )}
                     {order.status === 'preparing' && (
-                      <button onClick={() => handleStatusChange(order.id, 'ready')} style={{ flex: 1, minHeight: '50px', padding: '14px', background: 'var(--ck-warm)', color: 'var(--ck-charcoal)', border: 'none', borderRadius: '14px', fontWeight: 800, fontSize: '15px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: 'pointer' }}>
+                      <button onClick={() => handleStatusChange(order.id, 'ready')} style={{ width: '100%', minHeight: '50px', padding: '14px', background: 'var(--ck-warm)', color: 'var(--ck-charcoal)', border: 'none', borderRadius: '14px', fontWeight: 800, fontSize: '15px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: 'pointer' }}>
                         <CheckCircle2 size={18} /> Mark Ready
                       </button>
                     )}
                     {order.status === 'ready' && (
-                      <button onClick={() => handleStatusChange(order.id, 'completed')} style={{ flex: 1, minHeight: '50px', padding: '14px', background: 'var(--ck-green)', color: 'white', border: 'none', borderRadius: '14px', fontWeight: 800, fontSize: '15px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: 'pointer' }}>
+                      <button onClick={() => handleStatusChange(order.id, 'completed')} style={{ width: '100%', minHeight: '50px', padding: '14px', background: 'var(--ck-green)', color: 'white', border: 'none', borderRadius: '14px', fontWeight: 800, fontSize: '15px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: 'pointer' }}>
                         <CheckCircle2 size={18} /> Collected
                       </button>
                     )}
+
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button
+                        type="button"
+                        onClick={() => openReschedule(order)}
+                        style={{ flex: 1, minHeight: '42px', background: 'var(--ck-cream)', color: 'var(--ck-ink)', border: '1px solid var(--ck-border)', borderRadius: '12px', fontWeight: 700, fontSize: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px', cursor: 'pointer' }}
+                      >
+                        <Calendar size={14} /> Reschedule
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { haptics.light(); setEditingOrderId(null); setConfirmAction({ id: order.id, type: 'cancel' }); }}
+                        style={{ flex: 1, minHeight: '42px', background: 'white', color: 'var(--ck-achaar-red)', border: '1px solid var(--ck-border)', borderRadius: '12px', fontWeight: 700, fontSize: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px', cursor: 'pointer' }}
+                      >
+                        <XCircle size={14} /> Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { haptics.light(); setEditingOrderId(null); setConfirmAction({ id: order.id, type: 'delete' }); }}
+                        style={{ minHeight: '42px', padding: '0 12px', background: 'white', color: 'var(--ck-ink-soft)', border: '1px solid var(--ck-border)', borderRadius: '12px', fontWeight: 700, fontSize: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', cursor: 'pointer' }}
+                      >
+                        <Trash2 size={14} /> Delete
+                      </button>
+                    </div>
                   </div>
                 </div>
               );

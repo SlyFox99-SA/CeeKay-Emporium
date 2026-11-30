@@ -1,5 +1,4 @@
- 
-import { supabase, getDeviceId } from '../lib/supabase';
+﻿import { supabase } from '../lib/supabase';
 
 function fromDb(row) {
   return {
@@ -60,11 +59,9 @@ export async function getOrders() {
 
 export async function updateOrderStatus(id, status) {
   try {
-    // 1. Fetch current history gracefully
-    const { data: current } = await supabase.from('orders').select('status_history').eq('id', id).maybeSingle(); // FIXED
+    const { data: current } = await supabase.from('orders').select('status_history').eq('id', id).maybeSingle();
     const history = [...((current?.status_history) || []), { status, at: new Date().toISOString() }];
 
-    // 2. Update the row
     const updates = { status, status_history: history };
     if (status === 'preparing') {
       updates.prep_started_at = new Date().toISOString();
@@ -76,11 +73,43 @@ export async function updateOrderStatus(id, status) {
       .eq('id', id);
 
     if (error) throw error;
-    
-    // 3. Return the expected object
     return { id, status, status_history: history };
   } catch (err) {
     console.error('updateOrderStatus failed:', err);
+    return null;
+  }
+}
+
+export async function rescheduleOrder(id, nextPickupTime, currentCustomer = {}) {
+  try {
+    const trimmed = String(nextPickupTime || '').trim();
+    if (!trimmed) return null;
+
+    const { data: current } = await supabase
+      .from('orders')
+      .select('status_history, customer')
+      .eq('id', id)
+      .maybeSingle();
+
+    const baseCustomer = current?.customer && typeof current.customer === 'object'
+      ? current.customer
+      : currentCustomer;
+
+    const nextCustomer = { ...baseCustomer, pickupTime: trimmed };
+    const history = [
+      ...((current?.status_history) || []),
+      { status: 'rescheduled', pickupTime: trimmed, at: new Date().toISOString() },
+    ];
+
+    const { error } = await supabase
+      .from('orders')
+      .update({ customer: nextCustomer, status_history: history })
+      .eq('id', id);
+
+    if (error) throw error;
+    return { id, customer: nextCustomer, status_history: history };
+  } catch (err) {
+    console.error('rescheduleOrder failed:', err);
     return null;
   }
 }
@@ -93,6 +122,17 @@ export async function cancelOrder(orderId) {
   } catch (err) {
     console.error('cancelOrder failed:', err);
     throw err;
+  }
+}
+
+export async function deleteOrder(orderId) {
+  try {
+    const { error } = await supabase.from('orders').delete().eq('id', orderId);
+    if (error) throw error;
+    return true;
+  } catch (err) {
+    console.error('deleteOrder failed:', err);
+    return false;
   }
 }
 
