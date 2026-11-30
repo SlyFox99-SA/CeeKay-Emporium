@@ -1,5 +1,6 @@
 ﻿import { useState } from 'react';
-import { ArrowLeft, User, Phone, CheckCircle2, Pencil, Calendar, Sparkles } from 'lucide-react';
+import { ArrowLeft, User, Phone, CheckCircle2, Pencil, Calendar, Sparkles, Clock } from 'lucide-react';
+import { useStore } from '../../../context/StoreContext';
 
 const TIME_SLOTS = ['12:00 – 13:00', '14:00 – 15:00', '16:00 – 17:00', '18:00 – 19:00', '20:00 – 21:00'];
 
@@ -9,15 +10,69 @@ function getTomorrowIso() {
   return d.toISOString().split('T')[0];
 }
 
+function toMinutes(hhmm) {
+  if (!hhmm || !hhmm.includes(':')) return null;
+  const [h, m] = hhmm.split(':').map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return null;
+  return h * 60 + m;
+}
+
+function parseStoreWindow(hoursLabel) {
+  const fallback = { openMin: 8 * 60, closeMin: 20 * 60, openStr: '08:00', closeStr: '20:00', label: hoursLabel || '08:00 – 20:00' };
+  if (!hoursLabel) return fallback;
+
+  const match = hoursLabel.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*[-–to]+\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
+  if (!match) return { ...fallback, label: hoursLabel };
+
+  let openH = Number(match[1]);
+  const openM = Number(match[2] || 0);
+  const openMeridiem = (match[3] || match[6] || '').toLowerCase();
+
+  let closeH = Number(match[4]);
+  const closeM = Number(match[5] || 0);
+  const closeMeridiem = (match[6] || match[3] || '').toLowerCase();
+
+  if (openMeridiem === 'pm' && openH < 12) openH += 12;
+  if (openMeridiem === 'am' && openH === 12) openH = 0;
+  if (closeMeridiem === 'pm' && closeH < 12) closeH += 12;
+  if (closeMeridiem === 'am' && closeH === 12) closeH = 0;
+
+  const openMin = openH * 60 + openM;
+  const closeMin = closeH * 60 + closeM;
+  if (closeMin <= openMin) return { ...fallback, label: hoursLabel };
+
+  const fmt = (mins) => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+  return {
+    openMin,
+    closeMin,
+    openStr: fmt(openMin),
+    closeStr: fmt(closeMin),
+    label: hoursLabel,
+  };
+}
+
 export default function CheckoutForm({ cart, total, customer, setCustomer, onBack, onSubmit, isPlacing, isSignedIn = false }) {
+  const { store } = useStore();
   const hasSavedName = Boolean(customer.name && customer.name.trim());
   const hasSavedPhone = Boolean(customer.phone && customer.phone.trim().length >= 9);
   const [editingContact, setEditingContact] = useState(false);
 
   const scheduleMode = customer.scheduleMode || 'asap';
   const scheduledDate = customer.scheduledDate || getTomorrowIso();
+  const timeMode = customer.timeMode || 'slot'; // 'slot' | 'custom'
   const scheduledSlot = customer.scheduledSlot || '14:00 – 15:00';
+  const customTime = customer.customTime || '14:30';
   const eventLabel = customer.eventLabel || '';
+
+  const storeWindow = parseStoreWindow(store?.hours_label);
+  const isStoreClosed = store?.status === 'closed';
+
+  const customMins = toMinutes(customTime);
+  const isCustomOutsideHours =
+    timeMode === 'custom' &&
+    (customMins === null || customMins < storeWindow.openMin || customMins > storeWindow.closeMin);
+
+  const isSubmitDisabled = isPlacing || (scheduleMode === 'asap' && isStoreClosed) || isCustomOutsideHours;
 
   const showCompactCard = isSignedIn && hasSavedName && hasSavedPhone && !editingContact;
   const showNameInput = !isSignedIn || !hasSavedName || editingContact;
@@ -28,7 +83,9 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
       ...prev,
       scheduleMode: prev.scheduleMode || 'asap',
       scheduledDate: prev.scheduledDate || getTomorrowIso(),
+      timeMode: prev.timeMode || 'slot',
       scheduledSlot: prev.scheduledSlot || '14:00 – 15:00',
+      customTime: prev.customTime || '14:30',
       eventLabel: prev.eventLabel || '',
       ...patch,
     }));
@@ -63,8 +120,13 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
         </div>
 
         <div style={{ background: 'white', borderRadius: '18px', padding: '16px', marginBottom: '14px', border: '1px solid var(--ck-border)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 800, color: 'var(--ck-ink)', marginBottom: '10px' }}>
-            <Calendar size={15} color="var(--ck-brand-deep)" /> When should your food be ready?
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '10px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 800, color: 'var(--ck-ink)' }}>
+              <Calendar size={15} color="var(--ck-brand-deep)" /> When should your food be ready?
+            </div>
+            <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--ck-ink-soft)', background: 'var(--ck-cream)', padding: '3px 8px', borderRadius: '99px' }}>
+              Hours: {storeWindow.label}
+            </span>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginBottom: scheduleMode === 'asap' ? '0' : '12px' }}>
@@ -95,6 +157,12 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
               );
             })}
           </div>
+
+          {scheduleMode === 'asap' && isStoreClosed && (
+            <div style={{ marginTop: '10px', background: 'rgba(229, 57, 53, 0.08)', color: '#c62828', borderRadius: '12px', padding: '10px 12px', fontSize: '12px', fontWeight: 700 }}>
+              Store is currently marked closed ({storeWindow.label}). Choose Tomorrow or Event / Date to pre-order.
+            </div>
+          )}
 
           {scheduleMode !== 'asap' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '4px' }}>
@@ -131,15 +199,17 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--ck-ink-soft)', marginBottom: '6px' }}>Ready By Time Window</label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px', fontWeight: 700, color: 'var(--ck-ink-soft)', marginBottom: '6px' }}>
+                  <Clock size={13} /> Collection Time ({storeWindow.openStr} – {storeWindow.closeStr})
+                </label>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                   {TIME_SLOTS.map((slot) => {
-                    const selected = scheduledSlot === slot;
+                    const selected = timeMode === 'slot' && scheduledSlot === slot;
                     return (
                       <button
                         key={slot}
                         type="button"
-                        onClick={() => setSchedule({ scheduledSlot: slot })}
+                        onClick={() => setSchedule({ timeMode: 'slot', scheduledSlot: slot })}
                         style={{
                           padding: '7px 11px',
                           borderRadius: '99px',
@@ -155,7 +225,41 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
                       </button>
                     );
                   })}
+                  <button
+                    type="button"
+                    onClick={() => setSchedule({ timeMode: 'custom' })}
+                    style={{
+                      padding: '7px 11px',
+                      borderRadius: '99px',
+                      border: timeMode === 'custom' ? '1.5px solid var(--ck-brand-deep)' : '1px solid var(--ck-border)',
+                      background: timeMode === 'custom' ? 'var(--ck-brand-deep)' : 'var(--ck-cream)',
+                      color: timeMode === 'custom' ? 'white' : 'var(--ck-ink)',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Custom Time
+                  </button>
                 </div>
+
+                {timeMode === 'custom' && (
+                  <div style={{ marginTop: '8px' }}>
+                    <input
+                      type="time"
+                      min={storeWindow.openStr}
+                      max={storeWindow.closeStr}
+                      value={customTime}
+                      onChange={(e) => setSchedule({ customTime: e.target.value })}
+                      style={inputStyle}
+                    />
+                    {isCustomOutsideHours && (
+                      <div style={{ marginTop: '6px', fontSize: '12px', fontWeight: 700, color: '#c62828' }}>
+                        Pick a time between {storeWindow.openStr} and {storeWindow.closeStr}.
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -210,7 +314,21 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
           <span>R {total.toFixed(2)}</span>
         </div>
 
-        <button onClick={onSubmit} disabled={isPlacing} style={{ width: '100%', padding: '16px', background: 'var(--ck-brand-deep)', color: 'white', border: 'none', borderRadius: '99px', fontWeight: 800, fontSize: '16px', cursor: 'pointer' }}>
+        <button
+          onClick={onSubmit}
+          disabled={isSubmitDisabled}
+          style={{
+            width: '100%',
+            padding: '16px',
+            background: isSubmitDisabled ? '#94a3b8' : 'var(--ck-brand-deep)',
+            color: 'white',
+            border: 'none',
+            borderRadius: '99px',
+            fontWeight: 800,
+            fontSize: '16px',
+            cursor: isSubmitDisabled ? 'not-allowed' : 'pointer',
+          }}
+        >
           {isPlacing ? 'Processing...' : scheduleMode === 'asap' ? 'Place Order' : 'Confirm Pre-Order'}
         </button>
       </div>

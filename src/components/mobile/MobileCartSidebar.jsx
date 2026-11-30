@@ -24,7 +24,9 @@ function buildPickupSummary(customer) {
   }
   const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
   const dateStr = mode === 'tomorrow' ? tomorrow : (customer.scheduledDate || tomorrow);
-  const slot = customer.scheduledSlot || '14:00 – 15:00';
+  const slot = customer.timeMode === 'custom'
+    ? (customer.customTime || '14:30')
+    : (customer.scheduledSlot || '14:00 – 15:00');
   const eventLabel = (customer.eventLabel || '').trim();
   const prefix = mode === 'tomorrow' ? `Tomorrow (${dateStr})` : dateStr;
   const labelPart = eventLabel ? `${eventLabel} • ` : '';
@@ -283,3 +285,4 @@ export default function MobileCartSidebar({ open, onClose, onToast = () => {} })
     </>
   );
 }
+
