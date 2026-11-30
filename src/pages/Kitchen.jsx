@@ -1,7 +1,8 @@
 ﻿import { useState, useEffect, useMemo } from 'react';
-import { ChefHat, Clock, CheckCircle2, Play, Volume2, VolumeX, ArrowLeft, LockKeyhole, Calendar, XCircle, Trash2 } from 'lucide-react';
+import { ChefHat, Clock, CheckCircle2, Play, Volume2, VolumeX, ArrowLeft, LockKeyhole, Calendar, XCircle, Trash2, History } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { updateOrderStatus, rescheduleOrder, cancelOrder, deleteOrder, subscribeToOrders } from '../services/orderService';
+import { appendActivityLog, getActivityLog, clearActivityLog } from '../lib/activityLog';
 import { useHaptics } from '../hooks/useHaptics';
 import { playChime, primeAudio } from '../lib/chime';
 import LiquidTimer from '../components/LiquidTimer';
@@ -30,6 +31,7 @@ export default function Kitchen() {
   const [activeCol, setActiveCol] = useState('pending');
   const [queueFilter, setQueueFilter] = useState('all');
   const [isShiftStarted, setIsShiftStarted] = useState(false);
+  const [logs, setLogs] = useState(() => getActivityLog());
 
   const [editingOrderId, setEditingOrderId] = useState(null);
   const [pickupDraft, setPickupDraft] = useState('');
@@ -68,10 +70,17 @@ export default function Kitchen() {
     return activeOrders;
   }, [activeOrders, queueFilter]);
 
-  const handleStatusChange = async (id, newStatus) => {
+  const handleStatusChange = async (order, newStatus) => {
     haptics.success();
-    setOrders(prev => prev.map(o => o.id === id ? { ...o, status: newStatus } : o));
-    await updateOrderStatus(id, newStatus);
+    setOrders(prev => prev.map(o => o.id === order.id ? { ...o, status: newStatus } : o));
+    await updateOrderStatus(order.id, newStatus);
+    const labelMap = { preparing: 'Started Prep', ready: 'Marked Ready', completed: 'Collected' };
+    setLogs(appendActivityLog({
+      action: labelMap[newStatus] || newStatus,
+      orderNumber: order.orderNumber,
+      orderId: order.id,
+      customerName: order.customer?.name,
+    }));
   };
 
   const openReschedule = (order) => {
@@ -85,24 +94,48 @@ export default function Kitchen() {
   const saveReschedule = async (order) => {
     const trimmed = pickupDraft.trim();
     if (!trimmed) return;
+    const prevPickup = order.customer?.pickupTime || order.pickup_time || 'ASAP';
     haptics.success();
     setOrders(prev => prev.map(o => o.id === order.id ? { ...o, customer: { ...(o.customer || {}), pickupTime: trimmed } } : o));
     setEditingOrderId(null);
     const res = await rescheduleOrder(order.id, trimmed, order.customer);
-    setActionBanner(res ? { tone: 'ok', text: `Updated pickup for #${order.orderNumber || order.id.slice(0, 6)} to "${trimmed}".` } : { tone: 'err', text: 'Could not save pickup update.' });
+    if (res) {
+      setLogs(appendActivityLog({
+        action: 'Rescheduled',
+        orderNumber: order.orderNumber,
+        orderId: order.id,
+        customerName: order.customer?.name,
+        detail: `${prevPickup} -> ${trimmed}`,
+      }));
+      setActionBanner({ tone: 'ok', text: `Updated pickup for #${order.orderNumber || order.id.slice(0, 6)} to "${trimmed}".` });
+    } else {
+      setActionBanner({ tone: 'err', text: 'Could not save pickup update.' });
+    }
   };
 
-  const handleCancelOrder = async (orderId) => {
+  const handleCancelOrder = async (order) => {
     haptics.warning?.() || haptics.light();
     setConfirmAction(null);
     try {
-      await cancelOrder(orderId);
-      setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'cancelled' } : o));
+      await cancelOrder(order.id);
+      setOrders(prev => prev.map(o => o.id === order.id ? { ...o, status: 'cancelled' } : o));
+      setLogs(appendActivityLog({
+        action: 'Cancelled',
+        orderNumber: order.orderNumber,
+        orderId: order.id,
+        customerName: order.customer?.name,
+      }));
       setActionBanner({ tone: 'ok', text: 'Order cancelled.' });
     } catch {
-      const updated = await updateOrderStatus(orderId, 'cancelled');
+      const updated = await updateOrderStatus(order.id, 'cancelled');
       if (updated) {
-        setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'cancelled' } : o));
+        setOrders(prev => prev.map(o => o.id === order.id ? { ...o, status: 'cancelled' } : o));
+        setLogs(appendActivityLog({
+          action: 'Cancelled',
+          orderNumber: order.orderNumber,
+          orderId: order.id,
+          customerName: order.customer?.name,
+        }));
         setActionBanner({ tone: 'ok', text: 'Order marked cancelled.' });
       } else {
         setActionBanner({ tone: 'err', text: 'Could not cancel order in database.' });
@@ -110,12 +143,19 @@ export default function Kitchen() {
     }
   };
 
-  const handleDeleteOrder = async (orderId) => {
+  const handleDeleteOrder = async (order) => {
     haptics.warning?.() || haptics.light();
     setConfirmAction(null);
-    const result = await deleteOrder(orderId);
+    const result = await deleteOrder(order.id);
     if (result?.ok) {
-      setOrders(prev => prev.filter(o => o.id !== orderId));
+      setOrders(prev => prev.filter(o => o.id !== order.id));
+      setLogs(appendActivityLog({
+        action: 'Deleted',
+        orderNumber: order.orderNumber,
+        orderId: order.id,
+        customerName: order.customer?.name,
+        detail: `R ${Number(order.total || 0).toFixed(2)}`,
+      }));
       setActionBanner({ tone: 'ok', text: 'Ticket permanently deleted.' });
     } else {
       setActionBanner({ tone: 'err', text: result?.message || 'Delete blocked by database policy.' });
@@ -126,11 +166,12 @@ export default function Kitchen() {
     { id: 'pending', label: 'New', icon: Clock, color: 'var(--ck-brand-deep)' },
     { id: 'preparing', label: 'Cooking', icon: ChefHat, color: 'var(--ck-warm)' },
     { id: 'ready', label: 'Ready', icon: CheckCircle2, color: 'var(--ck-green)' },
+    { id: 'log', label: 'Log', icon: History, color: 'var(--ck-ink)' },
   ];
 
-  const currentColOrders = filteredActiveOrders.filter(
-    o => o.status === activeCol || (o.status === 'placed' && activeCol === 'pending')
-  );
+  const currentColOrders = activeCol === 'log'
+    ? []
+    : filteredActiveOrders.filter(o => o.status === activeCol || (o.status === 'placed' && activeCol === 'pending'));
 
   if (!isShiftStarted) {
     return (
@@ -167,7 +208,7 @@ export default function Kitchen() {
           <div>
             <h1 style={{ margin: 0, fontSize: '18px', fontFamily: 'var(--ck-font-serif)', color: 'var(--ck-ink)', lineHeight: 1.15 }}>Kitchen</h1>
             <p style={{ margin: '2px 0 0', fontSize: '12px', fontWeight: 700, color: 'var(--ck-ink-soft)' }}>
-              {filteredActiveOrders.length} {queueFilter === 'all' ? 'Active' : 'Filtered'}
+              {filteredActiveOrders.length} {queueFilter === 'all' ? 'Active' : 'Filtered'} • {logs.length} Logged
             </p>
           </div>
         </div>
@@ -181,51 +222,55 @@ export default function Kitchen() {
         </button>
       </header>
 
-      <div style={{ flexShrink: 0, display: 'flex', gap: '8px', overflowX: 'auto', padding: '10px 16px', background: 'white', borderBottom: '1px solid var(--ck-border)', scrollbarWidth: 'none' }}>
-        {QUEUE_FILTERS.map((qf) => {
-          const active = queueFilter === qf.id;
-          return (
-            <button
-              key={qf.id}
-              type="button"
-              onClick={() => { haptics.light(); setQueueFilter(qf.id); }}
-              style={{
-                padding: '7px 13px',
-                borderRadius: '99px',
-                border: active ? '1.5px solid var(--ck-brand-deep)' : '1px solid var(--ck-border)',
-                background: active ? 'var(--ck-brand-deep)' : 'var(--ck-cream)',
-                color: active ? 'white' : 'var(--ck-ink)',
-                fontSize: '12px',
-                fontWeight: 700,
-                whiteSpace: 'nowrap',
-                cursor: 'pointer',
-              }}
-            >
-              {qf.label}
-            </button>
-          );
-        })}
-      </div>
+      {activeCol !== 'log' && (
+        <div style={{ flexShrink: 0, display: 'flex', gap: '8px', overflowX: 'auto', padding: '10px 16px', background: 'white', borderBottom: '1px solid var(--ck-border)', scrollbarWidth: 'none' }}>
+          {QUEUE_FILTERS.map((qf) => {
+            const active = queueFilter === qf.id;
+            return (
+              <button
+                key={qf.id}
+                type="button"
+                onClick={() => { haptics.light(); setQueueFilter(qf.id); }}
+                style={{
+                  padding: '7px 13px',
+                  borderRadius: '99px',
+                  border: active ? '1.5px solid var(--ck-brand-deep)' : '1px solid var(--ck-border)',
+                  background: active ? 'var(--ck-brand-deep)' : 'var(--ck-cream)',
+                  color: active ? 'white' : 'var(--ck-ink)',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  whiteSpace: 'nowrap',
+                  cursor: 'pointer',
+                }}
+              >
+                {qf.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div style={{ flexShrink: 0, display: 'flex', background: 'white', borderBottom: '1px solid var(--ck-border)' }}>
         {columns.map(col => {
-          const count = filteredActiveOrders.filter(o => o.status === col.id || (o.status === 'placed' && col.id === 'pending')).length;
+          const count = col.id === 'log'
+            ? logs.length
+            : filteredActiveOrders.filter(o => o.status === col.id || (o.status === 'placed' && col.id === 'pending')).length;
           const isActive = activeCol === col.id;
           return (
             <button
               key={col.id}
               onClick={() => { setActiveCol(col.id); haptics.light(); }}
               style={{
-                flex: 1, minHeight: '62px', padding: '10px 6px', border: 'none', background: 'transparent', cursor: 'pointer',
+                flex: 1, minHeight: '62px', padding: '10px 4px', border: 'none', background: 'transparent', cursor: 'pointer',
                 borderBottom: isActive ? `3px solid ${col.color}` : '3px solid transparent',
                 display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '3px'
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                <col.icon size={16} color={isActive ? col.color : 'var(--ck-ink-soft)'} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <col.icon size={15} color={isActive ? col.color : 'var(--ck-ink-soft)'} />
                 <span style={{ fontSize: '12px', fontWeight: 800, color: isActive ? 'var(--ck-ink)' : 'var(--ck-ink-soft)' }}>{col.label}</span>
               </div>
-              <span style={{ background: count > 0 ? (isActive ? col.color : 'var(--ck-cream)') : 'transparent', color: count > 0 ? (isActive ? 'white' : 'var(--ck-ink-soft)') : 'var(--ck-ink-soft)', padding: '2px 9px', borderRadius: '99px', fontSize: '11px', fontWeight: 800 }}>
+              <span style={{ background: count > 0 ? (isActive ? col.color : 'var(--ck-cream)') : 'transparent', color: count > 0 ? (isActive ? 'white' : 'var(--ck-ink-soft)') : 'var(--ck-ink-soft)', padding: '2px 8px', borderRadius: '99px', fontSize: '11px', fontWeight: 800 }}>
                 {count}
               </span>
             </button>
@@ -253,7 +298,45 @@ export default function Kitchen() {
           </div>
         )}
 
-        {currentColOrders.length === 0 ? (
+        {activeCol === 'log' ? (
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+              <div style={{ fontSize: '13px', fontWeight: 800, color: 'var(--ck-ink)' }}>Shift Activity Log</div>
+              {logs.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setLogs(clearActivityLog())}
+                  style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--ck-border)', background: 'white', color: 'var(--ck-ink-soft)', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Clear Log
+                </button>
+              )}
+            </div>
+            {logs.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--ck-ink-soft)', background: 'white', borderRadius: '16px', border: '1px solid var(--ck-border)' }}>
+                No ticket actions recorded yet on this device.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {logs.map(entry => (
+                  <div key={entry.id} style={{ background: 'white', borderRadius: '14px', padding: '12px 14px', border: '1px solid var(--ck-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
+                    <div>
+                      <div style={{ fontSize: '13px', fontWeight: 800, color: entry.action === 'Deleted' || entry.action === 'Cancelled' ? DANGER_RED : 'var(--ck-brand-deep)' }}>
+                        {entry.action} • #{entry.orderNumber}
+                      </div>
+                      <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ck-ink)', marginTop: '2px' }}>
+                        {entry.customerName}{entry.detail ? ` — ${entry.detail}` : ''}
+                      </div>
+                    </div>
+                    <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--ck-ink-soft)', whiteSpace: 'nowrap' }}>
+                      {new Date(entry.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : currentColOrders.length === 0 ? (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '240px', color: 'var(--ck-ink-soft)', textAlign: 'center', padding: '24px' }}>
             <CheckCircle2 size={56} strokeWidth={1.25} style={{ marginBottom: '12px', opacity: 0.25 }} />
             <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 700 }}>No tickets in this lane</h3>
@@ -334,7 +417,7 @@ export default function Kitchen() {
                       <div style={{ display: 'flex', gap: '8px' }}>
                         <button
                           type="button"
-                          onClick={() => confirmAction.type === 'delete' ? handleDeleteOrder(order.id) : handleCancelOrder(order.id)}
+                          onClick={() => confirmAction.type === 'delete' ? handleDeleteOrder(order) : handleCancelOrder(order)}
                           style={{ flex: 1, minHeight: '44px', borderRadius: '10px', border: 'none', backgroundColor: DANGER_RED, color: '#FFFFFF', fontWeight: 800, fontSize: '13px', cursor: 'pointer' }}
                         >
                           {confirmAction.type === 'delete' ? 'Yes, Delete' : 'Yes, Cancel'}
@@ -352,17 +435,17 @@ export default function Kitchen() {
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     {(order.status === 'pending' || order.status === 'placed') && (
-                      <button onClick={() => handleStatusChange(order.id, 'preparing')} style={{ width: '100%', minHeight: '50px', padding: '14px', background: 'var(--ck-brand-deep)', color: 'white', border: 'none', borderRadius: '14px', fontWeight: 800, fontSize: '15px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: 'pointer' }}>
+                      <button onClick={() => handleStatusChange(order, 'preparing')} style={{ width: '100%', minHeight: '50px', padding: '14px', background: 'var(--ck-brand-deep)', color: 'white', border: 'none', borderRadius: '14px', fontWeight: 800, fontSize: '15px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: 'pointer' }}>
                         <Play size={18} /> Start Prep
                       </button>
                     )}
                     {order.status === 'preparing' && (
-                      <button onClick={() => handleStatusChange(order.id, 'ready')} style={{ width: '100%', minHeight: '50px', padding: '14px', background: 'var(--ck-warm)', color: 'var(--ck-charcoal)', border: 'none', borderRadius: '14px', fontWeight: 800, fontSize: '15px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: 'pointer' }}>
+                      <button onClick={() => handleStatusChange(order, 'ready')} style={{ width: '100%', minHeight: '50px', padding: '14px', background: 'var(--ck-warm)', color: 'var(--ck-charcoal)', border: 'none', borderRadius: '14px', fontWeight: 800, fontSize: '15px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: 'pointer' }}>
                         <CheckCircle2 size={18} /> Mark Ready
                       </button>
                     )}
                     {order.status === 'ready' && (
-                      <button onClick={() => handleStatusChange(order.id, 'completed')} style={{ width: '100%', minHeight: '50px', padding: '14px', background: 'var(--ck-green)', color: 'white', border: 'none', borderRadius: '14px', fontWeight: 800, fontSize: '15px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: 'pointer' }}>
+                      <button onClick={() => handleStatusChange(order, 'completed')} style={{ width: '100%', minHeight: '50px', padding: '14px', background: 'var(--ck-green)', color: 'white', border: 'none', borderRadius: '14px', fontWeight: 800, fontSize: '15px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: 'pointer' }}>
                         <CheckCircle2 size={18} /> Collected
                       </button>
                     )}
