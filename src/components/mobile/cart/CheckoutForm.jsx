@@ -86,6 +86,9 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
 
   const scheduleMode = customer.scheduleMode || 'asap'; // 'asap' | 'tomorrow' | 'date'
   const paymentMethod = customer.paymentMethod || 'eft'; // 'eft' | 'cash_regular'
+  const eftRef = customer.eftRef || '';
+  const trustedRegularConfirmed = Boolean(customer.trustedRegularConfirmed);
+
   const scheduledDate = customer.scheduledDate || getTomorrowIso();
   const activeDate = scheduleMode === 'tomorrow' ? getTomorrowIso() : scheduledDate;
   const matchedEvent = scheduleMode !== 'asap' ? findEventForDate(events, activeDate, store?.id) : null;
@@ -114,7 +117,16 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
     timeMode === 'custom' &&
     (customMins === null || customMins < storeWindow.openMin || customMins > storeWindow.closeMin);
 
-  const isSubmitDisabled = isPlacing || (scheduleMode === 'asap' && isStoreClosed) || isCustomOutsideHours;
+  const isPaymentValid =
+    paymentMethod === 'eft'
+      ? eftRef.trim().length >= 3
+      : trustedRegularConfirmed;
+
+  const isSubmitDisabled =
+    isPlacing ||
+    (scheduleMode === 'asap' && isStoreClosed) ||
+    isCustomOutsideHours ||
+    !isPaymentValid;
 
   const showCompactCard = isSignedIn && hasSavedName && hasSavedPhone && !editingContact;
   const showNameInput = !isSignedIn || !hasSavedName || editingContact;
@@ -125,6 +137,8 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
       ...prev,
       scheduleMode: prev.scheduleMode || 'asap',
       paymentMethod: prev.paymentMethod || 'eft',
+      eftRef: prev.eftRef || '',
+      trustedRegularConfirmed: Boolean(prev.trustedRegularConfirmed),
       scheduledDate: prev.scheduledDate || getTomorrowIso(),
       timeMode: prev.timeMode || 'slot',
       scheduledSlot: prev.scheduledSlot || '14:00 – 15:00',
@@ -443,7 +457,7 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
 
         <div style={{ background: 'white', borderRadius: '18px', padding: '16px', marginBottom: '14px', border: '1px solid var(--ck-border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 800, color: 'var(--ck-ink)', marginBottom: '10px' }}>
-            <Wallet size={15} color="var(--ck-brand-deep)" /> How will you pay?
+            <Wallet size={15} color="var(--ck-brand-deep)" /> Payment (No Unpaid No-Show Cooking)
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '10px' }}>
@@ -461,7 +475,7 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
                 cursor: 'pointer',
               }}
             >
-              EFT / Instant Transfer
+              EFT Transfer
             </button>
             <button
               type="button"
@@ -477,16 +491,41 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
                 cursor: 'pointer',
               }}
             >
-              Cash (Trusted Regular)
+              Cash (Regulars)
             </button>
           </div>
+
+          {paymentMethod === 'eft' ? (
+            <div style={{ marginBottom: '10px' }}>
+              <label htmlFor="ck-eft-ref" style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--ck-ink)', marginBottom: '5px' }}>
+                EFT Reference / Proof Note (required)
+              </label>
+              <input
+                id="ck-eft-ref"
+                type="text"
+                value={eftRef}
+                onChange={(e) => setSchedule({ eftRef: e.target.value })}
+                placeholder="e.g. EFT-Gift or Capitec ref"
+                style={inputStyle}
+              />
+            </div>
+          ) : (
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', fontWeight: 700, color: 'var(--ck-ink)', marginBottom: '10px', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={trustedRegularConfirmed}
+                onChange={(e) => setSchedule({ trustedRegularConfirmed: e.target.checked })}
+              />
+              <span>I am a trusted regular (we do not cook unpaid orders for no-shows)</span>
+            </label>
+          )}
 
           <div style={{ background: 'var(--ck-cream)', borderRadius: '12px', padding: '10px 12px', border: '1px solid var(--ck-border)', display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
             <ShieldCheck size={15} color="var(--ck-brand-deep)" style={{ flexShrink: 0, marginTop: '2px' }} />
             <div style={{ fontSize: '12px', color: 'var(--ck-ink)', lineHeight: 1.4 }}>
               {paymentMethod === 'eft'
-                ? 'EFT orders go into prep once payment/reference is confirmed so we never cook for no-shows.'
-                : 'Cash on collection is for trusted regulars only — unverified new or large/event orders require EFT.'}
+                ? 'EFT orders are queued as Pending EFT until payment is verified so no food is wasted on no-shows.'
+                : 'Cash is strictly for trusted regulars — new or unverified orders require EFT first.'}
             </div>
           </div>
         </div>
@@ -555,7 +594,11 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
             cursor: isSubmitDisabled ? 'not-allowed' : 'pointer',
           }}
         >
-          {isPlacing ? 'Processing...' : scheduleMode === 'asap' ? 'Place Order' : 'Confirm Order'}
+          {isPlacing
+            ? 'Processing...'
+            : !isPaymentValid
+              ? (paymentMethod === 'eft' ? 'Enter EFT Reference to Order' : 'Confirm Trusted Regular')
+              : (scheduleMode === 'asap' ? 'Place Order' : 'Confirm Order')}
         </button>
       </div>
     </div>

@@ -53,7 +53,7 @@ export default function MobileCartSidebar({ open, onClose, onToast = () => {} })
 
   const [step, setStep] = useState('cart');
   const [isPlacing, setIsPlacing] = useState(false);
-  const [customer, setCustomer] = useState({ name: '', phone: '', scheduleMode: 'asap', paymentMethod: 'eft' });
+  const [customer, setCustomer] = useState({ name: '', phone: '', scheduleMode: 'asap', paymentMethod: 'eft', eftRef: '', trustedRegularConfirmed: false });
   const [editingLine, setEditingLine] = useState(null);
 
   const { cart, updateItem, changeQty, removeItem, clearCart, total, lineKey } = useCart();
@@ -97,6 +97,13 @@ export default function MobileCartSidebar({ open, onClose, onToast = () => {} })
     if (hasSoldOut) return onToast('Please remove sold out items.');
     if (!customer.name.trim()) return onToast('Please enter your name');
     if (customer.phone.trim().length < 9) return onToast('Please enter a valid phone number');
+    const payMethod = customer.paymentMethod || 'eft';
+    if (payMethod === 'eft' && (customer.eftRef || '').trim().length < 3) {
+      return onToast('Please enter an EFT reference so we do not cook unpaid orders.');
+    }
+    if (payMethod === 'cash_regular' && !customer.trustedRegularConfirmed) {
+      return onToast('Cash is only for trusted regulars.');
+    }
 
     const schedule = buildPickupSummary(customer);
 
@@ -106,7 +113,9 @@ export default function MobileCartSidebar({ open, onClose, onToast = () => {} })
         order: {
           customer_name: customer.name.trim(),
           customer_phone: customer.phone.trim(),
-          payment_method: customer.paymentMethod || 'eft',
+          payment_method: payMethod,
+          payment_status: payMethod === 'eft' ? 'pending_eft' : 'regular_cash',
+          payment_ref: payMethod === 'eft' ? (customer.eftRef || '').trim() : 'TRUSTED_REGULAR_CASH',
           pickup_time: schedule.pickupTime,
           is_preorder: schedule.isPreorder,
           scheduled_date: schedule.scheduledDate,
@@ -294,4 +303,5 @@ export default function MobileCartSidebar({ open, onClose, onToast = () => {} })
     </>
   );
 }
+
 
