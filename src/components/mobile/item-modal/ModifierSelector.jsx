@@ -1,30 +1,27 @@
 ﻿import { Minus, Plus, Sparkles } from 'lucide-react';
 
-const VIBE_CUES = [
-  'Rich & Melty',
-  'Heavy Crunch',
-  'Classic Boost',
-  'Extra Hearty',
-  'Flavor Punch',
-];
-
-function getVibeCue(mod, index) {
-  if (mod.is_popular) return 'Crowd Pick';
+function getItemCue(mod) {
   const name = (mod.name || '').toLowerCase();
-  if (name.includes('cheese')) return 'Melty Pull';
-  if (name.includes('egg')) return 'Savory Layer';
-  if (name.includes('russian') || name.includes('patty') || name.includes('vienna')) return 'Hearty Bite';
-  if (name.includes('chip')) return 'Golden Crunch';
-  if (name.includes('achaar') || name.includes('sauce') || name.includes('chili')) return 'Bold Kick';
-  return VIBE_CUES[index % VIBE_CUES.length];
+  if (name.includes('cheese')) return 'Extra creamy';
+  if (name.includes('egg')) return 'Fried to order';
+  if (name.includes('russian')) return 'Classic butcher link';
+  if (name.includes('patty')) return 'Grilled patty';
+  if (name.includes('vienna')) return 'Snappy bite';
+  if (name.includes('potato') || name.includes('tornado')) return 'Crispy spiral snack';
+  if (name.includes('chip')) return 'Hot salted chips';
+  if (name.includes('lettuce') || name.includes('cucumber')) return 'Fresh crunch';
+  return 'Extra topping';
 }
 
 export default function ModifierSelector({ extras, selectedMods, onUpdate, itemSeed = 0 }) {
-  if (!extras || extras.length === 0) return null;
+  const filteredExtras = (extras || []).filter(
+    (m) => !(m.name || '').toLowerCase().includes('sauce')
+  );
+  if (filteredExtras.length === 0) return null;
 
-  const orderedExtras = itemSeed % 2 === 1 && extras.length > 3
-    ? [...extras.slice(1, 2), extras[0], ...extras.slice(2)]
-    : extras;
+  const orderedExtras = itemSeed % 2 === 1 && filteredExtras.length > 3
+    ? [...filteredExtras.slice(1, 2), filteredExtras[0], ...filteredExtras.slice(2)]
+    : filteredExtras;
 
   const featuredExtra = orderedExtras.find(e => e.is_popular) || orderedExtras[itemSeed % orderedExtras.length];
 
@@ -34,18 +31,18 @@ export default function ModifierSelector({ extras, selectedMods, onUpdate, itemS
         <div style={{ background: '#FFF4E5', borderLeft: '4px solid var(--ck-warm)', padding: '12px 14px', borderRadius: '10px', marginBottom: '16px', display: 'flex', gap: '8px', alignItems: 'center' }}>
           <Sparkles size={18} color="var(--ck-brand-deep)" style={{ flexShrink: 0 }} />
           <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--ck-charcoal)' }}>
-            Dial up your build with <strong>{featuredExtra.name}</strong> — pairs naturally with this order.
+            Popular pairing: <strong>{featuredExtra.name}</strong> ({getItemCue(featuredExtra).toLowerCase()}).
           </span>
         </div>
       )}
       <div style={{ fontSize: '13px', fontWeight: 800, color: 'var(--ck-ink)', marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-        Shape Your Build
+        Extras &amp; Add-Ons
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        {orderedExtras.map((mod, idx) => {
+        {orderedExtras.map((mod) => {
           const selected = selectedMods.find(m => m.id === mod.id);
           const currentQty = selected ? selected.qty : 0;
-          const cue = getVibeCue(mod, idx + itemSeed);
+          const cue = getItemCue(mod);
 
           return (
             <div
