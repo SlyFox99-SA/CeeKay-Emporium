@@ -1,4 +1,4 @@
-/* eslint-disable react-hooks/set-state-in-effect */
+﻿/* eslint-disable react-hooks/set-state-in-effect */
 import { useEffect, useState } from 'react';
 import { motion, useDragControls } from 'framer-motion';
 import { Minus, Plus, Check, AlertCircle } from 'lucide-react';
@@ -124,7 +124,7 @@ export default function MobileItemModal({ item, onClose, onConfirm }) {
 
             {!isSoldOut && (
               <>
-                <ModifierSelector extras={extras} selectedMods={selectedMods} onUpdate={updateMod} />
+                <ModifierSelector extras={extras} selectedMods={selectedMods} onUpdate={updateMod} itemSeed={String(item.id || item.name || "").split("").reduce((a, c) => a + c.charCodeAt(0), 0)} />
                 <PreferenceSelector prefs={prefs} selectedMods={selectedMods} onToggle={togglePref} />
                 <div style={{ marginTop: '24px' }}>
                   <textarea style={{ width: '100%', background: 'var(--ck-cream)', border: '1px solid var(--ck-border)', borderRadius: '12px', padding: '16px',fontSize: '14px', minHeight: '80px', resize: 'none', outline: 'none' }} placeholder="Add a note (e.g. extra crispy)..." value={note} onChange={e => setNote(e.target.value)} />
@@ -147,7 +147,7 @@ export default function MobileItemModal({ item, onClose, onConfirm }) {
                 <button onClick={() => { haptics.light(); setQty(q => Math.min(20, q + 1)); }} style={{ background: 'white', border: 'none', width: '40px', height: '40px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', boxShadow: '0 2px 4px rgba(0,0,0,0.05)' }}><Plus size={16} /></button>
               </div>
               <button onClick={handleConfirm} style={{ flex: 1, height: '56px',background: isAdded ? 'var(--ck-green)' : 'var(--ck-brand-deep)', color: 'white', borderRadius: '99px', border: 'none', fontWeight: 800, fontSize: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor:'pointer', boxShadow: '0 4px 12px rgba(15, 46, 74, 0.2)' }}>
-                {isAdded ? (<><Check size={20} /> Added!</>) : (`Add • R ${subtotal.toFixed(2)}`)}
+                {isAdded ? (<><Check size={20} /> Added!</>) : (`Add â€¢ R ${subtotal.toFixed(2)}`)}
               </button>
             </>
           )}
@@ -156,3 +156,4 @@ export default function MobileItemModal({ item, onClose, onConfirm }) {
     </div>
   );
 }
+

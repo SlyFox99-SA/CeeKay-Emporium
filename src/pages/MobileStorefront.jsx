@@ -1,14 +1,15 @@
-/* eslint-disable react-hooks/set-state-in-effect */
-import { useState, useEffect } from 'react';
+﻿/* eslint-disable react-hooks/set-state-in-effect */
+import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ShoppingBag, Home, ReceiptText, User, Plus, Share2, MapPin } from 'lucide-react';
+import { ShoppingBag, Home, ReceiptText, User, Plus, Share2, MapPin, Flame } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useStore } from '../context/StoreContext';
+import { useAuth } from '../context/AuthContext';
 import { useHaptics } from '../hooks/useHaptics';
 import { getMenu, subscribeToMenu } from '../services/menuService';
 import { useSilentPolling } from '../hooks/useSilentPolling';
 import { flyToCart } from '../lib/flyToCart';
-import { playPop } from '../lib/chime'; 
+import { playPop } from '../lib/chime';
 import { usePrefs } from '../context/PreferencesContext';
 import { openGoogleMaps } from '../lib/mapsUtils';
 
@@ -31,8 +32,15 @@ const CATEGORY_TITLES = {
   kotas: 'Signature Kotas',
   drinks: 'Cold Drinks',
   sides: 'Sides & Extras',
-  desserts: 'Desserts'
+  desserts: 'Sweet Finishes'
 };
+
+const VIBE_FILTERS = [
+  { id: 'all', label: 'All Menu' },
+  { id: 'popular', label: 'Crowd Favorites' },
+  { id: 'loaded', label: 'Hearty & Loaded' },
+  { id: 'refresh', label: 'Drinks & Sides' },
+];
 
 const TABS = ['menu', 'orders', 'profile'];
 
@@ -44,30 +52,50 @@ const slideVariants = {
 
 const containerVariants = {
   hidden: { opacity: 0 },
-  show: { opacity: 1, transition: { staggerChildren: 0.12, delayChildren: 0.1 }}
+  show: { opacity: 1, transition: { staggerChildren: 0.1, delayChildren: 0.08 }}
 };
 
 const cardVariants = {
-  hidden: { opacity: 0, y: 60, scale: 0.9, rotateX: 15 },
-  show: { opacity: 1, y: 0, scale: 1, rotateX: 0, transition: { type: "spring",stiffness: 150, damping: 20, mass: 1.2 } }
+  hidden: { opacity: 0, y: 40, scale: 0.94 },
+  show: { opacity: 1, y: 0, scale: 1, transition: { type: "spring", stiffness: 170, damping: 22 } }
 };
+
+function getPersonalSeed(userId) {
+  const raw = userId || (() => {
+    try {
+      let sid = sessionStorage.getItem('ck_vibe_seed');
+      if (!sid) {
+        sid = String(Math.floor(Math.random() * 9999) + 1);
+        sessionStorage.setItem('ck_vibe_seed', sid);
+      }
+      return sid;
+    } catch {
+      return '7';
+    }
+  })();
+  return String(raw).split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+}
 
 export default function MobileStorefront() {
   const [activeTab, setActiveTab] = useState('menu');
+  const [vibeFilter, setVibeFilter] = useState('all');
   const [[pageIndex, direction], setPageIndex] = useState([0, 0]);
-  
+
   const [cartOpen, setCartOpen] = useState(false);
   const [modalItem, setModalItem] = useState(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState('');
   const [error, setError] = useState(null);
-  
+
   const [menu, setMenu] = useState({});
 
   const { addToCart, count } = useCart();
   const { store } = useStore();
+  const { user } = useAuth();
   const { prefs } = usePrefs();
   const haptics = useHaptics();
+
+  const personalSeed = useMemo(() => getPersonalSeed(user?.id), [user?.id]);
 
   useEffect(() => {
     if (cartOpen || modalItem) document.body.style.overflow = 'hidden';
@@ -81,7 +109,7 @@ export default function MobileStorefront() {
     try {
       const data = await getMenu();
       setMenu(data);
-    } catch {
+    } catch (err) {
       console.error("Failed to load menu:", err);
       setError(err);
     } finally {
@@ -91,7 +119,7 @@ export default function MobileStorefront() {
   };
 
   useEffect(() => { reloadData(); }, []);
-  
+
   useEffect(() => {
     const unsubscribe = subscribeToMenu((newMenu) => setMenu(newMenu));
     return () => unsubscribe();
@@ -123,7 +151,7 @@ export default function MobileStorefront() {
     haptics.light();
     if (navigator.share) {
       try {
-        await navigator.share({ title: 'CeeKay Emporium', text: 'Order the bestkotas in Benoni!', url: window.location.origin });
+        await navigator.share({ title: 'CeeKay Emporium', text: 'Order the best kotas in Benoni!', url: window.location.origin });
       } catch { /* ignore */ }
     } else {
       navigator.clipboard.writeText(window.location.origin);
@@ -132,11 +160,21 @@ export default function MobileStorefront() {
     }
   };
 
+  const orderedCategories = useMemo(() => {
+    const entries = Object.entries(menu || {}).filter(([, items]) => Array.isArray(items) && items.length > 0);
+    if (personalSeed % 3 === 1 && entries.length > 1) {
+      const drinksIdx = entries.findIndex(([key]) => key === 'drinks');
+      if (drinksIdx > 1) {
+        const [drinksEntry] = entries.splice(drinksIdx, 1);
+        entries.splice(1, 0, drinksEntry);
+      }
+    }
+    return entries;
+  }, [menu, personalSeed]);
+
   return (
     <div className="mobile-app-shell" style={{ overflow: 'hidden', position: 'relative' }}>
-      
-      {/* MOBILE 3D BACKGROUND - Pure CSS Gradient */}
-      <motion.div 
+      <motion.div
         animate={{ y: [0, -15, 0], scale: [1, 1.05, 1], rotate: [0, 2, 0] }}
         transition={{ duration: 12, repeat: Infinity, ease: "easeInOut" }}
         className="ck-m-3d-bg"
@@ -144,71 +182,106 @@ export default function MobileStorefront() {
       />
 
       <NetworkStatus />
-      
+
       <header className="mobile-topbar" style={{ position: 'relative', zIndex: 10 }}>
         <div className="mobile-brand">
           <CKMark size={26} />
           <span>CeeKay</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          
-          <button 
+          <button
             onClick={() => { haptics.light(); openGoogleMaps(store); }}
             style={{ display: 'flex', alignItems: 'center', gap: '4px', background: 'var(--ck-cream)', padding: '6px 12px', borderRadius: '99px', fontSize: '12px', fontWeight: 700, color: 'var(--ck-brand-deep)', border: 'none', cursor: 'pointer' }}
           >
             <MapPin size={12} /> {store?.branch || 'Locate Us'}
           </button>
-          
+
           <button onClick={handleShare} style={{ background: 'transparent', border: 'none', color: 'var(--ck-brand-deep)', padding: 8 }}><Share2 size={20} /></button>
         </div>
       </header>
 
       <GuestModeBanner />
 
-      <div className="m-main-content" style={{ position: 'relative', zIndex: 10}}>
+      <div className="m-main-content" style={{ position: 'relative', zIndex: 10 }}>
         <PullToRefresh onRefresh={reloadData}>
           <AnimatePresence initial={false} custom={direction} mode="wait">
             {activeTab === 'menu' && (
-              <motion.div 
+              <motion.div
                 key="menu" custom={direction} variants={slideVariants} initial="enter" animate="center" exit="exit"
                 transition={{ x: { type: "spring", stiffness: 300, damping: 30 }, opacity: { duration: 0.2 } }}
               >
                 {loading ? <MobileSkeleton /> : error ? <ErrorState onRetry={reloadData} /> : (
                   <div className="mobile-menu-view">
                     <MobileWelcomeBack />
-                    
-                    {Object.entries(menu).map(([categoryKey, items]) => {
-                      if (!items || items.length === 0) return null;
+
+                    <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', padding: '0 16px 18px', scrollbarWidth: 'none' }}>
+                      {VIBE_FILTERS.map((vf) => {
+                        const active = vibeFilter === vf.id;
+                        return (
+                          <button
+                            key={vf.id}
+                            type="button"
+                            onClick={() => { haptics.light(); setVibeFilter(vf.id); }}
+                            style={{
+                              padding: '8px 14px',
+                              borderRadius: '99px',
+                              border: active ? '1.5px solid var(--ck-brand-deep)' : '1px solid var(--ck-border)',
+                              background: active ? 'var(--ck-brand-deep)' : 'white',
+                              color: active ? 'white' : 'var(--ck-ink)',
+                              fontSize: '12px',
+                              fontWeight: 700,
+                              whiteSpace: 'nowrap',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                            }}
+                          >
+                            {vf.id === 'popular' && <Flame size={13} />}
+                            {vf.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {orderedCategories.map(([categoryKey, rawItems]) => {
+                      const items = rawItems.filter((item) => {
+                        if (vibeFilter === 'popular') return Boolean(item.popular);
+                        if (vibeFilter === 'loaded') return categoryKey === 'kotas' || Number(item.price) >= 55;
+                        if (vibeFilter === 'refresh') return categoryKey === 'drinks' || categoryKey === 'sides';
+                        return true;
+                      });
+
+                      if (!items.length) return null;
+
+                      const rotatedItems = items.length > 2 && personalSeed % 2 === 1
+                        ? [...items.slice(1), items[0]]
+                        : items;
+
                       const title = CATEGORY_TITLES[categoryKey] || (categoryKey.charAt(0).toUpperCase() + categoryKey.slice(1));
+
                       return (
-                        <div key={categoryKey} style={{ marginBottom: '40px' }}>
+                        <div key={categoryKey} style={{ marginBottom: '36px' }}>
                           <div className="mobile-category-header">
                             <h2 className="mobile-section-title">{title}</h2>
                           </div>
-                          
+
                           <motion.div className="premium-food-grid" variants={containerVariants} initial="hidden" animate="show">
-                            {items.map((item) => {
+                            {rotatedItems.map((item) => {
                               const isSoldOut = item.available === false;
                               const imageUrl = item.image;
                               return (
-                                <motion.div 
-                                  key={item.id} variants={cardVariants} whileHover={{ scale: 1.02, rotateY: 2 }} whileTap={!isSoldOut ? { scale: 0.95 } : {}}
-                                  className={`premium-food-card ${isSoldOut ? 'sold-out' : ''}`} 
+                                <motion.div
+                                  key={item.id} variants={cardVariants} whileHover={{ scale: 1.02 }} whileTap={!isSoldOut ? { scale: 0.96 } : {}}
+                                  className={`premium-food-card ${isSoldOut ? 'sold-out' : ''}`}
                                   onClick={() => { if (!isSoldOut) { haptics.medium(); setModalItem(item); } }}
-                                  style={{ transformStyle: 'preserve-3d', perspective: 1000 }}
                                 >
                                   <div className="premium-food-img">
-                                    <ItemImage src={imageUrl} alt={item.name}/>
-                                    
-                                    <motion.div 
-                                      animate={{ opacity: [0.1, 0.3, 0.1] }} transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
-                                      style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(255,255,255,0) 0%, rgba(255,165,0,0.1)100%)', pointerEvents: 'none' }}
-                                    />
-
+                                    <ItemImage src={imageUrl} alt={item.name} />
                                     {isSoldOut && <div className="sold-out-overlay">Sold Out</div>}
-                                    {item.popular && <div className="premium-food-badge">Popular</div>}
+                                    {item.popular && <div className="premium-food-badge">Craving Pick</div>}
                                   </div>
-                                  
+
                                   <div className="premium-food-body">
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                                       <h3 className="premium-food-name">{item.name}</h3>
@@ -218,11 +291,11 @@ export default function MobileStorefront() {
                                   </div>
 
                                   {!isSoldOut && (
-                                    <motion.button 
-                                      whileTap={{ scale: 0.6 }} className="premium-add-btn" 
+                                    <motion.button
+                                      whileTap={{ scale: 0.6 }} className="premium-add-btn"
                                       onClick={(e) => {
-                                        e.stopPropagation(); addToCart(item, { qty: 1 }); haptics.heavy(); 
-                                        if (prefs.sound) playPop(); 
+                                        e.stopPropagation(); addToCart(item, { qty: 1 }); haptics.heavy();
+                                        if (prefs.sound) playPop();
                                         flyToCart(e, item.image);
                                       }}
                                     >
@@ -267,35 +340,35 @@ export default function MobileStorefront() {
           const isActive = activeTab === tab.id;
           const Icon = tab.icon;
           return (
-            <motion.button 
+            <motion.button
               key={tab.id}
-              whileTap={{ scale: 0.9 }} 
-              onClick={() => handleTabChange(tab.id)} 
+              whileTap={{ scale: 0.9 }}
+              onClick={() => handleTabChange(tab.id)}
               style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'transparent', border: 'none', flex: 1, height: '100%', cursor: 'pointer', color: isActive ? 'var(--ck-brand-deep)' : '#999', transition: 'color 0.2s ease', paddingTop: '12px' }}
             >
               {isActive && (
-                <motion.div 
-                  layoutId="nav-pill" 
-                  style={{ position: 'absolute', top: '12px', width: '52px', height: '32px', background: 'var(--ck-cream)', borderRadius: '16px', zIndex: -1 }} 
+                <motion.div
+                  layoutId="nav-pill"
+                  style={{ position: 'absolute', top: '12px', width: '52px', height: '32px', background: 'var(--ck-cream)', borderRadius: '16px', zIndex: -1 }}
                   transition={{ type: 'spring', stiffness: 400, damping: 30 }}
                 />
               )}
-              <Icon size={22} strokeWidth={isActive ? 2.5 : 2} style={{zIndex: 1 }} />
+              <Icon size={22} strokeWidth={isActive ? 2.5 : 2} style={{ zIndex: 1 }} />
               <span style={{ fontSize: '10px', fontWeight: isActive ? 800 : 600, zIndex: 1, marginTop: '4px' }}>{tab.label}</span>
             </motion.button>
           );
         })}
 
-        <motion.button 
-          whileTap={{ scale: 0.9 }} 
-          onClick={() => { setCartOpen(true); haptics.light(); }} 
+        <motion.button
+          whileTap={{ scale: 0.9 }}
+          onClick={() => { setCartOpen(true); haptics.light(); }}
           style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'transparent', border: 'none', flex: 1, height: '100%', cursor: 'pointer', color: '#999', paddingTop: '12px' }}
         >
           <div style={{ position: 'relative', display: 'flex' }}>
             <ShoppingBag size={22} strokeWidth={2} />
             {count > 0 && (
-              <motion.span 
-                key={count} initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 500, damping: 15 }} 
+              <motion.span
+                key={count} initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 500, damping: 15 }}
                 style={{ position: 'absolute', top: '-6px', right: '-10px', background: 'var(--ck-action)', color: 'white', fontSize: '10px', fontWeight: 800, minWidth: '18px', height: '18px', borderRadius: '9px', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid white' }}
               >
                 {count}
@@ -310,10 +383,8 @@ export default function MobileStorefront() {
         {cartOpen && <MobileCartSidebar open={cartOpen} onClose={() => setCartOpen(false)} onToast={setToast} />}
         {modalItem && <MobileItemModal item={modalItem} onClose={() => setModalItem(null)} onConfirm={handleModalConfirm} />}
       </AnimatePresence>
-      
+
       <Toast message={toast} onClose={() => setToast('')} />
     </div>
   );
 }
-
-
