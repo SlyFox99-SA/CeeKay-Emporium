@@ -345,6 +345,7 @@ export default function Kitchen() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             {currentColOrders.map(order => {
               const pickupText = order.customer?.pickupTime || order.pickup_time;
+              const paymentMethod = order.payment_method || order.customer?.paymentMethod || 'eft';
               const isScheduled = isScheduledOrEventOrder(order);
               const isEditing = editingOrderId === order.id;
               const isConfirming = confirmAction?.id === order.id;
@@ -367,21 +368,22 @@ export default function Kitchen() {
                     <div style={{ fontSize: '16px', fontWeight: 800, color: 'var(--ck-ink)' }}>{order.customer?.name || 'Walk-in'}</div>
                     <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
                       <span style={{
-                        background: (order.payment_method || order.customer?.paymentMethod) === 'cash_regular' ? '#FFF8E1' : '#E3F2FD',
+                        background: paymentMethod === 'cash_regular' ? '#FFF8E1' : '#E3F2FD',
                         border: '1px solid var(--ck-border)',
-                        color: (order.payment_method || order.customer?.paymentMethod) === 'cash_regular' ? '#8D6E00' : 'var(--ck-brand-deep)',
+                        color: paymentMethod === 'cash_regular' ? '#8D6E00' : 'var(--ck-brand-deep)',
                         padding: '4px 9px',
                         borderRadius: '99px',
                         fontSize: '11px',
                         fontWeight: 800,
                       }}>
-                        {(order.payment_method || order.customer?.paymentMethod) === 'cash_regular' ? 'Cash (Regular)' : 'EFT'}
+                        {paymentMethod === 'cash_regular' ? 'Cash (Regular)' : 'EFT'}
                       </span>
                       {pickupText && pickupText !== 'As soon as possible' && (
-                      <span style={{ background: 'var(--ck-cream)', border: '1px solid var(--ck-border)', color: 'var(--ck-brand-deep)', padding: '4px 10px', borderRadius: '99px', fontSize: '11px', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                        <Calendar size={12} /> {pickupText}
-                      </span>
-                    )}
+                        <span style={{ background: 'var(--ck-cream)', border: '1px solid var(--ck-border)', color: 'var(--ck-brand-deep)', padding: '4px 10px', borderRadius: '99px', fontSize: '11px', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          <Calendar size={12} /> {pickupText}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '14px', background: 'var(--ck-cream)', padding: '12px', borderRadius: '12px' }}>
@@ -495,4 +497,3 @@ export default function Kitchen() {
     </div>
   );
 }
-
