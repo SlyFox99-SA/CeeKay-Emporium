@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 
-const PUBLIC_VAPID_KEY = 'BOf4cQCRE4cGbAW6GyMV9EOENRC5YUmjQ5GCjws1kLZJEx1NRTyQDYoh5GUdR5d4FVs7M64S6k56X6ngQQcBA';
+const PUBLIC_VAPID_KEY = (import.meta.env.VITE_VAPID_PUBLIC_KEY || '').trim();
 
 function urlBase64ToUint8Array(base64String) {
   const padding = '='.repeat((4 - base64String.length % 4) % 4);
@@ -58,6 +58,9 @@ export function usePushNotifications() {
 
   const subscribe = async () => {
     if (!user) return alert('Please sign in first.');
+    if (!PUBLIC_VAPID_KEY || PUBLIC_VAPID_KEY.length < 80) {
+      return alert('Push notifications require a valid VITE_VAPID_PUBLIC_KEY in your environment settings.');
+    }
 
     try {
       setLoading(true);
@@ -65,7 +68,7 @@ export function usePushNotifications() {
       if (permission !== 'granted') throw new Error('Permission denied');
 
       const registration = await getSafeServiceWorkerRegistration();
-      if (!registration) throw new Error('Push service is not available yet.');
+      if (!registration) throw new Error('Service worker could not be registered.');
 
       const subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
