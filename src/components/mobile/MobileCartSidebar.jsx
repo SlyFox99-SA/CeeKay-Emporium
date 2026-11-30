@@ -53,7 +53,7 @@ export default function MobileCartSidebar({ open, onClose, onToast = () => {} })
 
   const [step, setStep] = useState('cart');
   const [isPlacing, setIsPlacing] = useState(false);
-  const [customer, setCustomer] = useState({ name: '', phone: '', scheduleMode: 'asap' });
+  const [customer, setCustomer] = useState({ name: '', phone: '', scheduleMode: 'asap', paymentMethod: 'eft' });
   const [editingLine, setEditingLine] = useState(null);
 
   const { cart, updateItem, changeQty, removeItem, clearCart, total, lineKey } = useCart();
@@ -106,6 +106,7 @@ export default function MobileCartSidebar({ open, onClose, onToast = () => {} })
         order: {
           customer_name: customer.name.trim(),
           customer_phone: customer.phone.trim(),
+          payment_method: customer.paymentMethod || 'eft',
           pickup_time: schedule.pickupTime,
           is_preorder: schedule.isPreorder,
           scheduled_date: schedule.scheduledDate,
@@ -293,3 +294,4 @@ export default function MobileCartSidebar({ open, onClose, onToast = () => {} })
     </>
   );
 }
+

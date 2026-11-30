@@ -365,7 +365,19 @@ export default function Kitchen() {
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
                     <div style={{ fontSize: '16px', fontWeight: 800, color: 'var(--ck-ink)' }}>{order.customer?.name || 'Walk-in'}</div>
-                    {pickupText && pickupText !== 'As soon as possible' && (
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span style={{
+                        background: (order.payment_method || order.customer?.paymentMethod) === 'cash_regular' ? '#FFF8E1' : '#E3F2FD',
+                        border: '1px solid var(--ck-border)',
+                        color: (order.payment_method || order.customer?.paymentMethod) === 'cash_regular' ? '#8D6E00' : 'var(--ck-brand-deep)',
+                        padding: '4px 9px',
+                        borderRadius: '99px',
+                        fontSize: '11px',
+                        fontWeight: 800,
+                      }}>
+                        {(order.payment_method || order.customer?.paymentMethod) === 'cash_regular' ? 'Cash (Regular)' : 'EFT'}
+                      </span>
+                      {pickupText && pickupText !== 'As soon as possible' && (
                       <span style={{ background: 'var(--ck-cream)', border: '1px solid var(--ck-border)', color: 'var(--ck-brand-deep)', padding: '4px 10px', borderRadius: '99px', fontSize: '11px', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                         <Calendar size={12} /> {pickupText}
                       </span>
@@ -483,3 +495,4 @@ export default function Kitchen() {
     </div>
   );
 }
+

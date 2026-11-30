@@ -1,5 +1,5 @@
 ﻿import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, User, Phone, CheckCircle2, Pencil, Calendar, Sparkles, Clock, Flame } from 'lucide-react';
+import { ArrowLeft, User, Phone, CheckCircle2, Pencil, Calendar, Sparkles, Clock, Flame, Wallet, ShieldCheck } from 'lucide-react';
 import { useStore } from '../../../context/StoreContext';
 import { fetchStoreEvents, findEventForDate } from '../../../services/eventsService';
 
@@ -85,6 +85,7 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
   const hasSavedPhone = Boolean(customer.phone && customer.phone.trim().length >= 9);
 
   const scheduleMode = customer.scheduleMode || 'asap'; // 'asap' | 'tomorrow' | 'date'
+  const paymentMethod = customer.paymentMethod || 'eft'; // 'eft' | 'cash_regular'
   const scheduledDate = customer.scheduledDate || getTomorrowIso();
   const activeDate = scheduleMode === 'tomorrow' ? getTomorrowIso() : scheduledDate;
   const matchedEvent = scheduleMode !== 'asap' ? findEventForDate(events, activeDate, store?.id) : null;
@@ -123,6 +124,7 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
     setCustomer((prev) => ({
       ...prev,
       scheduleMode: prev.scheduleMode || 'asap',
+      paymentMethod: prev.paymentMethod || 'eft',
       scheduledDate: prev.scheduledDate || getTomorrowIso(),
       timeMode: prev.timeMode || 'slot',
       scheduledSlot: prev.scheduledSlot || '14:00 – 15:00',
@@ -437,6 +439,56 @@ export default function CheckoutForm({ cart, total, customer, setCustomer, onBac
               )}
             </div>
           )}
+        </div>
+
+        <div style={{ background: 'white', borderRadius: '18px', padding: '16px', marginBottom: '14px', border: '1px solid var(--ck-border)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 800, color: 'var(--ck-ink)', marginBottom: '10px' }}>
+            <Wallet size={15} color="var(--ck-brand-deep)" /> How will you pay?
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '10px' }}>
+            <button
+              type="button"
+              onClick={() => setSchedule({ paymentMethod: 'eft' })}
+              style={{
+                padding: '10px 10px',
+                borderRadius: '12px',
+                border: paymentMethod === 'eft' ? '1.5px solid var(--ck-brand-deep)' : '1px solid var(--ck-border)',
+                background: paymentMethod === 'eft' ? 'var(--ck-brand-deep)' : 'var(--ck-cream)',
+                color: paymentMethod === 'eft' ? 'white' : 'var(--ck-ink)',
+                fontWeight: 800,
+                fontSize: '12px',
+                cursor: 'pointer',
+              }}
+            >
+              EFT / Instant Transfer
+            </button>
+            <button
+              type="button"
+              onClick={() => setSchedule({ paymentMethod: 'cash_regular' })}
+              style={{
+                padding: '10px 10px',
+                borderRadius: '12px',
+                border: paymentMethod === 'cash_regular' ? '1.5px solid var(--ck-brand-deep)' : '1px solid var(--ck-border)',
+                background: paymentMethod === 'cash_regular' ? 'var(--ck-brand-deep)' : 'var(--ck-cream)',
+                color: paymentMethod === 'cash_regular' ? 'white' : 'var(--ck-ink)',
+                fontWeight: 800,
+                fontSize: '12px',
+                cursor: 'pointer',
+              }}
+            >
+              Cash (Trusted Regular)
+            </button>
+          </div>
+
+          <div style={{ background: 'var(--ck-cream)', borderRadius: '12px', padding: '10px 12px', border: '1px solid var(--ck-border)', display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+            <ShieldCheck size={15} color="var(--ck-brand-deep)" style={{ flexShrink: 0, marginTop: '2px' }} />
+            <div style={{ fontSize: '12px', color: 'var(--ck-ink)', lineHeight: 1.4 }}>
+              {paymentMethod === 'eft'
+                ? 'EFT orders go into prep once payment/reference is confirmed so we never cook for no-shows.'
+                : 'Cash on collection is for trusted regulars only — unverified new or large/event orders require EFT.'}
+            </div>
+          </div>
         </div>
 
         {showCompactCard ? (
