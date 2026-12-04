@@ -1,5 +1,5 @@
 ﻿import { useState } from 'react';
-import { User, Volume2, Sparkles, Zap, LogOut, Shield, Info, Bell, Phone, Pencil, Check } from 'lucide-react';
+import { User, Volume2, Sparkles, Zap, LogOut, Shield, Info, Bell, Phone, Pencil, Check, Store, MapPin, Hammer } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { usePrefs } from '../context/PreferencesContext';
 import { useStore } from '../context/StoreContext';
@@ -8,6 +8,7 @@ import { useHaptics } from '../hooks/useHaptics';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { getProfile } from '../services/customerService';
 import { playPop, playSuccess } from '../lib/chime';
+import { openGoogleMaps } from '../lib/mapsUtils';
 import AuthModal from './mobile/AuthModal';
 
 const Toggle = ({ isOn, onToggle, disabled }) => (
@@ -50,7 +51,9 @@ export default function MobileProfile() {
   const nameInput = nameDraft !== null ? nameDraft : (displayName === 'Guest' ? '' : displayName);
   const phoneInput = phoneDraft !== null ? phoneDraft : savedPhone;
 
-  const storeName = store?.branch || store?.name || 'CeeKay';
+  const storeName = store?.branch || store?.name || 'CeeKay Emporium';
+  const businessTitle = store?.name || 'CeeKay Emporium';
+  const branchLabel = store?.branch || 'Main Kitchen';
   const points = profile?.loyalty_points || 0;
   const nextReward = 5;
   const progress = Math.min((points / nextReward) * 100, 100);
@@ -92,7 +95,67 @@ export default function MobileProfile() {
   return (
     <div style={{ paddingBottom: '120px', background: 'var(--ck-cream)', minHeight: '100dvh' }}>
 
-      <div style={{ padding: '24px 20px 16px' }}>
+      <div style={{ padding: '20px 20px 12px' }}>
+        <div style={{ fontSize: '12px', fontWeight: 800, color: 'var(--ck-ink-soft)', letterSpacing: '0.05em', marginBottom: '10px', paddingLeft: '4px' }}>
+          BUSINESS PROFILE
+        </div>
+        <div style={{ background: 'white', borderRadius: '24px', padding: '18px 20px', boxShadow: '0 4px 20px rgba(0,0,0,0.03)', border: '1px solid var(--ck-border)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <div style={{ width: '44px', height: '44px', borderRadius: '14px', background: 'var(--ck-cream)', color: 'var(--ck-brand-deep)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <Store size={22} />
+              </div>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '17px', fontFamily: 'var(--ck-font-serif)', color: 'var(--ck-ink)' }}>
+                  {businessTitle}
+                </h3>
+                <p style={{ margin: '2px 0 0', fontSize: '12px', color: 'var(--ck-ink-soft)', fontWeight: 600 }}>
+                  Branch: {branchLabel}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => { haptics.light(); openGoogleMaps(store); }}
+              style={{
+                background: 'var(--ck-cream)',
+                color: 'var(--ck-brand-deep)',
+                border: '1px solid var(--ck-border)',
+                borderRadius: '999px',
+                padding: '7px 12px',
+                fontSize: '11px',
+                fontWeight: 800,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                flexShrink: 0,
+              }}
+            >
+              <MapPin size={12} /> Directions
+            </button>
+          </div>
+
+          <div
+            style={{
+              background: '#fffbeb',
+              border: '1px solid #fde68a',
+              borderRadius: '14px',
+              padding: '10px 12px',
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '8px',
+            }}
+          >
+            <Hammer size={15} color="#b45309" style={{ marginTop: '2px', flexShrink: 0 }} />
+            <div style={{ fontSize: '11px', lineHeight: 1.45, color: '#78350f' }}>
+              <strong>Under Construction Notice:</strong> Menu browsing, cart checkout, and live order tracking are active—while full business directory & loyalty perks are still being rolled out.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style={{ padding: '12px 20px 16px' }}>
         {!user ? (
           <motion.div
             whileTap={{ scale: 0.98 }}

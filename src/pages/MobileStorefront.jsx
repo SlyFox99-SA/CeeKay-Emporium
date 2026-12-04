@@ -29,6 +29,7 @@ import ErrorState from '../components/mobile/ErrorState';
 import PullToRefresh from '../components/mobile/PullToRefresh';
 import Toast from '../components/mobile/Toast';
 import GuestModeBanner from '../components/mobile/GuestModeBanner';
+import BuildNoticeBanner from '../components/mobile/BuildNoticeBanner';
 
 const CATEGORY_TITLES = {
   kotas: 'Signature Kotas',
@@ -416,6 +417,7 @@ export default function MobileStorefront() {
       </header>
 
       <GuestModeBanner />
+      <BuildNoticeBanner />
 
       <div className="m-main-content" style={{ position: 'relative', zIndex: 10 }}>
         <PullToRefresh onRefresh={reloadData}>
