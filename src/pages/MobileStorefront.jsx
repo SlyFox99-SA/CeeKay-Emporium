@@ -1,7 +1,8 @@
 ﻿/* eslint-disable react-hooks/set-state-in-effect */
 import { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ShoppingBag, Home, ReceiptText, User, Plus, Share2, MapPin, Flame } from 'lucide-react';
+import { ShoppingBag, Home, ReceiptText, User, Plus, Share2, MapPin, Flame, Bell, CheckCheck } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useStore } from '../context/StoreContext';
 import { useAuth } from '../context/AuthContext';
@@ -12,6 +13,7 @@ import { flyToCart } from '../lib/flyToCart';
 import { playPop } from '../lib/chime';
 import { usePrefs } from '../context/PreferencesContext';
 import { openGoogleMaps } from '../lib/mapsUtils';
+import { ensureNativeNotificationPermission } from '../lib/nativeNotifications';
 
 import ItemImage from '../components/ItemImage';
 import MobileCartSidebar from '../components/mobile/MobileCartSidebar';
@@ -22,7 +24,7 @@ import MobileSkeleton from '../components/MobileSkeleton';
 import MobileWelcomeBack from '../components/MobileWelcomeBack';
 import CKMark from '../components/CKMark';
 import NetworkStatus from '../components/NetworkStatus';
-import ActiveOrderBar from '../components/mobile/ActiveOrderBar';
+import ActiveOrderBar, { readStoredAlerts, writeStoredAlerts } from '../components/mobile/ActiveOrderBar';
 import ErrorState from '../components/mobile/ErrorState';
 import PullToRefresh from '../components/mobile/PullToRefresh';
 import Toast from '../components/mobile/Toast';
@@ -83,12 +85,18 @@ export default function MobileStorefront() {
 
   const [cartOpen, setCartOpen] = useState(false);
   const [modalItem, setModalItem] = useState(null);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [alerts, setAlerts] = useState(() => readStoredAlerts());
+  const [alertsEnabled, setAlertsEnabled] = useState(
+    () => typeof Notification !== 'undefined' && Notification.permission === 'granted'
+  );
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState('');
   const [error, setError] = useState(null);
 
   const [menu, setMenu] = useState({});
 
+  const navigate = useNavigate();
   const { addToCart, count } = useCart();
   const { store } = useStore();
   const { user } = useAuth();
@@ -96,6 +104,40 @@ export default function MobileStorefront() {
   const haptics = useHaptics();
 
   const personalSeed = useMemo(() => getPersonalSeed(user?.id), [user?.id]);
+  const unreadAlertsCount = useMemo(() => alerts.filter((a) => a.unread).length, [alerts]);
+
+  useEffect(() => {
+    const syncAlerts = () => setAlerts(readStoredAlerts());
+    window.addEventListener('ceekay_alerts_updated', syncAlerts);
+    return () => window.removeEventListener('ceekay_alerts_updated', syncAlerts);
+  }, []);
+
+  useEffect(() => {
+    const handleHardwareBack = (e) => {
+      if (alertsOpen) {
+        setAlertsOpen(false);
+        e.preventDefault();
+        return;
+      }
+      if (modalItem) {
+        setModalItem(null);
+        e.preventDefault();
+        return;
+      }
+      if (cartOpen) {
+        setCartOpen(false);
+        e.preventDefault();
+        return;
+      }
+      if (activeTab !== 'menu') {
+        setPageIndex([0, -1]);
+        setActiveTab('menu');
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('ceekay_android_back', handleHardwareBack);
+    return () => window.removeEventListener('ceekay_android_back', handleHardwareBack);
+  }, [alertsOpen, modalItem, cartOpen, activeTab]);
 
   useEffect(() => {
     if (cartOpen || modalItem) document.body.style.overflow = 'hidden';
@@ -160,6 +202,32 @@ export default function MobileStorefront() {
     }
   };
 
+  const handleEnablePhoneAlerts = async () => {
+    haptics.medium();
+    const granted = await ensureNativeNotificationPermission();
+    setAlertsEnabled(granted);
+    setToast(granted ? 'Order notifications enabled!' : 'Notifications blocked in device settings');
+    setTimeout(() => setToast(''), 3000);
+  };
+
+  const handleMarkAllAlertsRead = () => {
+    haptics.light();
+    const next = alerts.map((a) => ({ ...a, unread: false }));
+    setAlerts(next);
+    writeStoredAlerts(next);
+  };
+
+  const handleOpenAlert = (alertItem) => {
+    haptics.light();
+    const next = alerts.map((a) => (a.id === alertItem.id ? { ...a, unread: false } : a));
+    setAlerts(next);
+    writeStoredAlerts(next);
+    setAlertsOpen(false);
+    if (alertItem.orderId) {
+      navigate(`/order/${alertItem.orderId}`);
+    }
+  };
+
   const orderedCategories = useMemo(() => {
     const entries = Object.entries(menu || {}).filter(([, items]) => Array.isArray(items) && items.length > 0);
     if (personalSeed % 3 === 1 && entries.length > 1) {
@@ -183,12 +251,12 @@ export default function MobileStorefront() {
 
       <NetworkStatus />
 
-      <header className="mobile-topbar" style={{ position: 'relative', zIndex: 10 }}>
+      <header className="mobile-topbar" style={{ position: 'relative', zIndex: 30 }}>
         <div className="mobile-brand">
           <CKMark size={26} />
           <span>CeeKay</span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <button
             onClick={() => { haptics.light(); openGoogleMaps(store); }}
             style={{ display: 'flex', alignItems: 'center', gap: '4px', background: 'var(--ck-cream)', padding: '6px 12px', borderRadius: '99px', fontSize: '12px', fontWeight: 700, color: 'var(--ck-brand-deep)', border: 'none', cursor: 'pointer' }}
@@ -196,8 +264,155 @@ export default function MobileStorefront() {
             <MapPin size={12} /> {store?.branch || 'Locate Us'}
           </button>
 
+          <button
+            type="button"
+            aria-label="Order notifications"
+            onClick={() => {
+              haptics.light();
+              setAlertsOpen((prev) => !prev);
+            }}
+            style={{
+              position: 'relative',
+              background: alertsOpen ? 'var(--ck-cream)' : 'transparent',
+              border: 'none',
+              borderRadius: '999px',
+              color: 'var(--ck-brand-deep)',
+              padding: 8,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Bell size={20} />
+            {unreadAlertsCount > 0 && (
+              <span
+                style={{
+                  position: 'absolute',
+                  top: 3,
+                  right: 3,
+                  minWidth: 16,
+                  height: 16,
+                  padding: '0 4px',
+                  borderRadius: '999px',
+                  background: 'var(--ck-action)',
+                  color: 'white',
+                  fontSize: '10px',
+                  fontWeight: 800,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  border: '1.5px solid white',
+                }}
+              >
+                {unreadAlertsCount > 9 ? '9+' : unreadAlertsCount}
+              </span>
+            )}
+          </button>
+
           <button onClick={handleShare} style={{ background: 'transparent', border: 'none', color: 'var(--ck-brand-deep)', padding: 8 }}><Share2 size={20} /></button>
         </div>
+
+        <AnimatePresence>
+          {alertsOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: -10, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -10, scale: 0.97 }}
+              transition={{ duration: 0.18 }}
+              style={{
+                position: 'absolute',
+                top: 'calc(100% + 8px)',
+                right: 12,
+                left: 12,
+                background: 'white',
+                borderRadius: 18,
+                boxShadow: '0 18px 45px rgba(15, 46, 74, 0.18)',
+                border: '1px solid rgba(15, 46, 74, 0.08)',
+                padding: 14,
+                zIndex: 60,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--ck-brand-deep)' }}>
+                  Order Alerts
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {!alertsEnabled && (
+                    <button
+                      type="button"
+                      onClick={handleEnablePhoneAlerts}
+                      style={{
+                        background: 'var(--ck-brand-deep)',
+                        color: 'white',
+                        border: 'none',
+                        borderRadius: 999,
+                        padding: '5px 10px',
+                        fontSize: 11,
+                        fontWeight: 700,
+                      }}
+                    >
+                      Enable Phone Alerts
+                    </button>
+                  )}
+                  {unreadAlertsCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleMarkAllAlertsRead}
+                      style={{
+                        background: 'var(--ck-cream)',
+                        color: 'var(--ck-brand-deep)',
+                        border: 'none',
+                        borderRadius: 999,
+                        padding: '5px 9px',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                      }}
+                    >
+                      <CheckCheck size={13} /> Read all
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {alerts.length === 0 ? (
+                <div style={{ padding: '18px 8px', textAlign: 'center', color: '#64748b', fontSize: 12 }}>
+                  No order alerts yet. Live kitchen status updates will appear here.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 240, overflowY: 'auto' }}>
+                  {alerts.slice(0, 8).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleOpenAlert(item)}
+                      style={{
+                        textAlign: 'left',
+                        background: item.unread ? 'rgba(15, 46, 74, 0.05)' : '#f8fafc',
+                        border: item.unread ? '1px solid rgba(15, 46, 74, 0.14)' : '1px solid transparent',
+                        borderRadius: 12,
+                        padding: '10px 12px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 3,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--ck-brand-deep)' }}>{item.title}</span>
+                        {item.unread && (
+                          <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--ck-action)', flexShrink: 0 }} />
+                        )}
+                      </div>
+                      <span style={{ fontSize: 11, color: '#475569' }}>{item.body}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </header>
 
       <GuestModeBanner />
