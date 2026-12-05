@@ -11,10 +11,23 @@ function fromDb(row) {
     note: row.note,
     total: Number(row.total),
     status: row.status,
-    statusHistory: row.status_history || [],
+    statusHistory: Array.isArray(row.status_history) ? row.status_history : [],
     prepStartedAt: row.prep_started_at,
     createdAt: row.created_at,
   };
+}
+
+function normalizeHistory(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
 }
 
 export function getOrderItemCount(items) {
@@ -73,7 +86,7 @@ export async function getOrders() {
 export async function updateOrderStatus(id, status) {
   try {
     const { data: current } = await supabase.from('orders').select('status_history').eq('id', id).maybeSingle();
-    const history = [...((current?.status_history) || []), { status, at: new Date().toISOString() }];
+    const history = [...normalizeHistory(current?.status_history), { status, at: new Date().toISOString() }];
 
     const updates = { status, status_history: history };
     if (status === 'preparing') {
@@ -88,13 +101,12 @@ export async function updateOrderStatus(id, status) {
 
     if (error) throw error;
     if (!Array.isArray(data) || data.length === 0) {
-      console.warn('updateOrderStatus affected 0 rows for order:', id, 'status:', status);
-      return null;
+      return { ok: false, message: `Status "${status}" was not saved in database (check Supabase orders UPDATE policy).` };
     }
-    return { id, status, status_history: history };
+    return { ok: true, id, status, status_history: history };
   } catch (err) {
     console.error('updateOrderStatus failed:', err);
-    return null;
+    return { ok: false, message: err?.message || `Could not update status to "${status}".` };
   }
 }
 
@@ -115,7 +127,7 @@ export async function rescheduleOrder(id, nextPickupTime, currentCustomer = {}) 
 
     const nextCustomer = { ...baseCustomer, pickupTime: trimmed };
     const history = [
-      ...((current?.status_history) || []),
+      ...normalizeHistory(current?.status_history),
       { status: 'rescheduled', pickupTime: trimmed, at: new Date().toISOString() },
     ];
 
@@ -147,7 +159,7 @@ export async function cancelOrder(orderId) {
     .maybeSingle();
 
   const history = [
-    ...((current?.status_history) || []),
+    ...normalizeHistory(current?.status_history),
     { status: 'cancelled', at: new Date().toISOString() },
   ];
 
@@ -212,4 +224,3 @@ export function subscribeToOrders(callback) {
 
 export const ORDER_FLOW = ['placed', 'preparing', 'ready', 'completed'];
 export const STATUS_LABELS = { placed: 'New', preparing: 'Preparing', ready: 'Ready', completed: 'Completed', cancelled: 'Cancelled' };
-

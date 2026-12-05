@@ -82,8 +82,8 @@ export default function Kitchen() {
     haptics.success();
     setOrders(prev => prev.map(o => o.id === order.id ? { ...o, status: newStatus, ...(newStatus === 'preparing' && !o.prepStartedAt && !o.prep_started_at ? { prepStartedAt: new Date().toISOString() } : {}) } : o));
     const saved = await updateOrderStatus(order.id, newStatus);
-    if (!saved) {
-      setActionBanner({ tone: 'err', text: `Status "${newStatus}" was not saved in database (check Supabase orders UPDATE policy).` });
+    if (!saved?.ok) {
+      setActionBanner({ tone: 'err', text: saved?.message || `Status "${newStatus}" was not saved in database.` });
       return;
     }
     const labelMap = { preparing: 'Started Prep', ready: 'Marked Ready', completed: 'Collected' };
@@ -586,6 +586,7 @@ export default function Kitchen() {
     </div>
   );
 }
+
 
 
 
