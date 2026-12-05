@@ -65,7 +65,7 @@ export default function OrderStatus() {
   const currentIdx = STEPS.findIndex(s => s.key === order.status);
   const cancelled = order.status === 'cancelled';
   const isReady = order.status === 'ready' || order.status === 'completed';
-  const prepStartedAt = order.prepStartedAt || order.prep_started_at;
+  const prepStartedAt = order.prepStartedAt || order.prep_started_at || order.createdAt || order.created_at || (order.status === 'preparing' ? new Date().toISOString() : null);
   const showTimer = !cancelled && ['preparing', 'ready'].includes(order.status) && Boolean(prepStartedAt);
 
   return (
@@ -167,3 +167,4 @@ export default function OrderStatus() {
     </div>
   );
 }
+

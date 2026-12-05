@@ -1,11 +1,11 @@
- 
+﻿ 
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Clock, MapPin, CheckCircle2, Package, ChefHat, X, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { playSuccess } from '../lib/chime';
-import { cancelOrder } from '../services/orderService';
+import { cancelOrder, getPrepMinutesForOrder } from '../services/orderService';
 import CancelConfirmModal from '../components/mobile/order-status/CancelConfirmModal';
 import { useSilentPolling } from '../hooks/useSilentPolling';
 import LiquidTimer from '../components/LiquidTimer';
@@ -93,7 +93,7 @@ export default function MobileOrderStatus() {
   const canCancel = order.status === 'pending' || order.status === 'placed';
   
   // Fallback for older orders missing prep_started_at
-  const prepTime = order.prep_started_at || (order.status === 'preparing' ? order.created_at : null);
+  const prepTime = order.prep_started_at || order.prepStartedAt || (['preparing', 'ready'].includes(order.status) ? (order.created_at || order.createdAt || new Date().toISOString()) : null);
 
   return (
     <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column', background: 'var(--ck-cream)', overflow: 'hidden' }}>
@@ -187,7 +187,7 @@ export default function MobileOrderStatus() {
           {/* Liquid Timer Card (Only shows when preparing) */}
           {order.status === 'preparing' && prepTime && (
             <motion.div variants={itemVariants} style={{ background: 'white', borderRadius: '24px', padding: '24px', border: '1px solid var(--ck-border)', boxShadow: '0 4px 12px rgba(0,0,0,0.03)', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-              <LiquidTimer prepStartedAt={prepTime} totalMinutes={12} />
+              <LiquidTimer prepStartedAt={prepTime} totalMinutes={getPrepMinutesForOrder(order)} />
             </motion.div>
           )}
 
@@ -288,3 +288,4 @@ export default function MobileOrderStatus() {
     </div>
   );
 }
+

@@ -191,7 +191,7 @@ export default function Kitchen() {
               {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             </div>
             {['preparing', 'ready'].includes(order.status) && (
-              <LiquidTimer prepStartedAt={order.prepStartedAt} totalMinutes={getPrepMinutesForOrder(order)} />
+              <LiquidTimer prepStartedAt={order.prepStartedAt || order.prep_started_at || order.createdAt || order.created_at || new Date().toISOString()} totalMinutes={getPrepMinutesForOrder(order)} />
             )}
           </div>
         </div>
@@ -575,4 +575,5 @@ export default function Kitchen() {
     </div>
   );
 }
+
 
