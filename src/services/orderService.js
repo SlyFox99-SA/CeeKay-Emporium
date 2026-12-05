@@ -80,12 +80,17 @@ export async function updateOrderStatus(id, status) {
       updates.prep_started_at = new Date().toISOString();
     }
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('orders')
       .update(updates)
-      .eq('id', id);
+      .eq('id', id)
+      .select('id');
 
     if (error) throw error;
+    if (!Array.isArray(data) || data.length === 0) {
+      console.warn('updateOrderStatus affected 0 rows for order:', id, 'status:', status);
+      return null;
+    }
     return { id, status, status_history: history };
   } catch (err) {
     console.error('updateOrderStatus failed:', err);
@@ -207,3 +212,4 @@ export function subscribeToOrders(callback) {
 
 export const ORDER_FLOW = ['placed', 'preparing', 'ready', 'completed'];
 export const STATUS_LABELS = { placed: 'New', preparing: 'Preparing', ready: 'Ready', completed: 'Completed', cancelled: 'Cancelled' };
+
