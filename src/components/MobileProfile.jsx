@@ -287,7 +287,7 @@ export default function MobileProfile() {
               <div style={{ padding: '10px', background: 'var(--ck-cream)', borderRadius: '12px', color: 'var(--ck-ink-soft)' }}><Info size={18} /></div>
               <div style={{ fontWeight: 600, fontSize: '15px', color: 'var(--ck-ink)' }}>App Version</div>
             </div>
-            <div style={{ fontSize: '14px', color: 'var(--ck-ink-soft)', fontWeight: 500 }}>1.3.0</div>
+            <div style={{ fontSize: '14px', color: 'var(--ck-ink-soft)', fontWeight: 500 }}>{typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "1.4.0"}</div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
