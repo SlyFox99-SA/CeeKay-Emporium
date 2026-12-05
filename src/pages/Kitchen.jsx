@@ -43,7 +43,7 @@ export default function Kitchen() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    try { localStorage.setItem('ck-kitchen-sound', String(soundEnabled)); } catch {}
+    try { localStorage.setItem('ck-kitchen-sound', String(soundEnabled)); } catch (err) { console.warn('Kitchen storage warning:', err); }
   }, [soundEnabled]);
 
   useEffect(() => {
@@ -63,7 +63,7 @@ export default function Kitchen() {
   const handleStartShift = () => {
     primeAudio();
     setIsShiftStarted(true);
-    try { localStorage.setItem('ck-kitchen-shift-active', 'true'); } catch {}
+    try { localStorage.setItem('ck-kitchen-shift-active', 'true'); } catch (err) { console.warn('Kitchen storage warning:', err); }
     haptics.success();
   };
 
@@ -582,6 +582,7 @@ export default function Kitchen() {
     </div>
   );
 }
+
 
 
 
