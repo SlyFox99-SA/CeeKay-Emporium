@@ -157,3 +157,18 @@
     border-bottom: 2px solid var(--ck-border);
   }
 }
+
+.ck-kitchen-shell > * {
+  min-height: 0;
+}
+
+.ck-kitchen-board > * {
+  min-width: 0;
+}
+
+@media (min-width: 1120px) {
+  .ck-kitchen-lane {
+    max-height: calc(100dvh - 185px);
+    overflow-y: auto;
+  }
+}
