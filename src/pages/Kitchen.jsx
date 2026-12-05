@@ -27,11 +27,11 @@ function isScheduledOrEventOrder(order) {
 
 export default function Kitchen() {
   const [orders, setOrders] = useState([]);
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useState(() => { try { const v = localStorage.getItem('ck-kitchen-sound'); return v === null ? true : v === 'true'; } catch { return true; } });
   const [activeCol, setActiveCol] = useState('pending');
   const [showDesktopLog, setShowDesktopLog] = useState(false);
   const [queueFilter, setQueueFilter] = useState('all');
-  const [isShiftStarted, setIsShiftStarted] = useState(false);
+  const [isShiftStarted, setIsShiftStarted] = useState(() => { try { return localStorage.getItem('ck-kitchen-shift-active') === 'true'; } catch { return false; } });
   const [logs, setLogs] = useState(() => getActivityLog());
 
   const [editingOrderId, setEditingOrderId] = useState(null);
@@ -43,20 +43,27 @@ export default function Kitchen() {
   const navigate = useNavigate();
 
   useEffect(() => {
+    try { localStorage.setItem('ck-kitchen-sound', String(soundEnabled)); } catch {}
+  }, [soundEnabled]);
+
+  useEffect(() => {
     if (!isShiftStarted) return;
 
+    let prevCount = null;
     const unsubscribe = subscribeToOrders((data) => {
       setOrders(data);
-      if (soundEnabled && data.length > orders.length) {
+      if (prevCount !== null && soundEnabled && data.length > prevCount) {
         playChime();
       }
+      prevCount = data.length;
     });
     return () => unsubscribe();
-  }, [isShiftStarted, soundEnabled, orders.length]);
+  }, [isShiftStarted, soundEnabled]);
 
   const handleStartShift = () => {
     primeAudio();
     setIsShiftStarted(true);
+    try { localStorage.setItem('ck-kitchen-shift-active', 'true'); } catch {}
     haptics.success();
   };
 
@@ -73,7 +80,7 @@ export default function Kitchen() {
 
   const handleStatusChange = async (order, newStatus) => {
     haptics.success();
-    setOrders(prev => prev.map(o => o.id === order.id ? { ...o, status: newStatus } : o));
+    setOrders(prev => prev.map(o => o.id === order.id ? { ...o, status: newStatus, ...(newStatus === 'preparing' && !o.prepStartedAt && !o.prep_started_at ? { prepStartedAt: new Date().toISOString() } : {}) } : o));
     await updateOrderStatus(order.id, newStatus);
     const labelMap = { preparing: 'Started Prep', ready: 'Marked Ready', completed: 'Collected' };
     setLogs(appendActivityLog({
@@ -575,5 +582,6 @@ export default function Kitchen() {
     </div>
   );
 }
+
 
 
