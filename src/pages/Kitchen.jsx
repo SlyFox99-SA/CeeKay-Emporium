@@ -1,7 +1,7 @@
 ﻿import { useState, useEffect, useMemo } from 'react';
 import { ChefHat, Clock, CheckCircle2, Play, Volume2, VolumeX, ArrowLeft, LockKeyhole, Calendar, XCircle, Trash2, History } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { updateOrderStatus, rescheduleOrder, cancelOrder, deleteOrder, subscribeToOrders } from '../services/orderService';
+import { updateOrderStatus, rescheduleOrder, cancelOrder, deleteOrder, subscribeToOrders, getPrepMinutesForOrder } from '../services/orderService';
 import { appendActivityLog, getActivityLog, clearActivityLog } from '../lib/activityLog';
 import { useHaptics } from '../hooks/useHaptics';
 import { playChime, primeAudio } from '../lib/chime';
@@ -117,8 +117,8 @@ export default function Kitchen() {
   const handleCancelOrder = async (order) => {
     haptics.warning?.() || haptics.light();
     setConfirmAction(null);
-    try {
-      await cancelOrder(order.id);
+    const result = await cancelOrder(order.id);
+    if (result?.ok) {
       setOrders(prev => prev.map(o => o.id === order.id ? { ...o, status: 'cancelled' } : o));
       setLogs(appendActivityLog({
         action: 'Cancelled',
@@ -127,20 +127,8 @@ export default function Kitchen() {
         customerName: order.customer?.name,
       }));
       setActionBanner({ tone: 'ok', text: 'Order cancelled.' });
-    } catch {
-      const updated = await updateOrderStatus(order.id, 'cancelled');
-      if (updated) {
-        setOrders(prev => prev.map(o => o.id === order.id ? { ...o, status: 'cancelled' } : o));
-        setLogs(appendActivityLog({
-          action: 'Cancelled',
-          orderNumber: order.orderNumber,
-          orderId: order.id,
-          customerName: order.customer?.name,
-        }));
-        setActionBanner({ tone: 'ok', text: 'Order marked cancelled.' });
-      } else {
-        setActionBanner({ tone: 'err', text: 'Could not cancel order in database.' });
-      }
+    } else {
+      setActionBanner({ tone: 'err', text: result?.message || 'Could not cancel order in database.' });
     }
   };
 
@@ -203,7 +191,7 @@ export default function Kitchen() {
               {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             </div>
             {['preparing', 'ready'].includes(order.status) && (
-              <LiquidTimer prepStartedAt={order.prepStartedAt} totalMinutes={12} />
+              <LiquidTimer prepStartedAt={order.prepStartedAt} totalMinutes={getPrepMinutesForOrder(order)} />
             )}
           </div>
         </div>
@@ -587,3 +575,4 @@ export default function Kitchen() {
     </div>
   );
 }
+

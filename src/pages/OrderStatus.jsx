@@ -1,10 +1,12 @@
- 
+﻿ 
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ChefHat, Package, CheckCircle2, Clock, MapPin, Phone } from 'lucide-react';
 import { getHistory, updateHistoryStatus } from '../services/customerService';
 import { getOrders, subscribeToOrders } from '../services/orderService';
 import ItemImage from '../components/ItemImage';
+import LiquidTimer from '../components/LiquidTimer';
+import { getPrepMinutesForOrder } from '../services/orderService';
 
 const STEPS = [
   { key: 'placed',    label: 'Placed',    sub: 'We got your order' },
@@ -44,7 +46,7 @@ export default function OrderStatus() {
   if (loading) {
     return (
       <div className="status-page">
-        <div className="status-loading">Looking up your order…</div>
+        <div className="status-loading">Looking up your orderâ€¦</div>
       </div>
     );
   }
@@ -91,7 +93,15 @@ export default function OrderStatus() {
         </div>
 
         {!cancelled && (
-          <ol className="status-steps">
+                  {!cancelled && ['preparing', 'ready'].includes(order.status) && (order.prepStartedAt || order.prep_started_at) && (
+          <div style={{ margin: '16px auto', textAlign: 'center' }}>
+            <LiquidTimer
+              prepStartedAt={order.prepStartedAt || order.prep_started_at}
+              totalMinutes={getPrepMinutesForOrder(order)}
+            />
+          </div>
+        )}
+        <ol className="status-steps">
             {STEPS.map((step, i) => {
               const reached = i <= currentIdx;
               const active = i === currentIdx;
@@ -138,7 +148,7 @@ export default function OrderStatus() {
                 <ItemImage src={it.image} alt={it.name} />
               </span>
               <span className="status-item-name">{it.name}</span>
-              <span className="status-item-qty">× {it.qty}</span>
+              <span className="status-item-qty">Ã— {it.qty}</span>
               <span className="status-item-price">R {(it.price * it.qty).toFixed(2)}</span>
             </div>
           ))}
@@ -157,3 +167,4 @@ export default function OrderStatus() {
     </div>
   );
 }
+

@@ -17,6 +17,19 @@ function fromDb(row) {
   };
 }
 
+export function getOrderItemCount(items) {
+  if (!Array.isArray(items) || items.length === 0) return 1;
+  const total = items.reduce((sum, item) => sum + Math.max(1, Number(item?.qty ?? item?.quantity ?? 1) || 1), 0);
+  return Math.max(1, total);
+}
+
+export function getPrepMinutesForOrder(orderOrItems) {
+  const items = Array.isArray(orderOrItems) ? orderOrItems : orderOrItems?.items;
+  const itemCount = getOrderItemCount(items);
+  // Base 8 mins for the first item + 2 mins per additional item, capped at 30 mins
+  return Math.min(30, 8 + Math.max(0, itemCount - 1) * 2);
+}
+
 function toOrderError(error) {
   const msg = error?.message ?? '';
   if (msg.includes('ITEMS_UNAVAILABLE')) {
@@ -115,14 +128,43 @@ export async function rescheduleOrder(id, nextPickupTime, currentCustomer = {}) 
 }
 
 export async function cancelOrder(orderId) {
-  try {
-    const { data, error } = await supabase.rpc('cancel_order', { p_order_id: orderId });
-    if (error) throw new Error(error.message);
-    return data;
-  } catch (err) {
-    console.error('cancelOrder failed:', err);
-    throw err;
+  const { data: rpcData, error: rpcError } = await supabase.rpc('cancel_order', { p_order_id: orderId });
+  if (!rpcError) {
+    return { ok: true, data: rpcData };
   }
+
+  console.warn('cancel_order RPC fallback:', rpcError.message);
+
+  const { data: current } = await supabase
+    .from('orders')
+    .select('status_history')
+    .eq('id', orderId)
+    .maybeSingle();
+
+  const history = [
+    ...((current?.status_history) || []),
+    { status: 'cancelled', at: new Date().toISOString() },
+  ];
+
+  const { data: updatedRows, error: updateError } = await supabase
+    .from('orders')
+    .update({ status: 'cancelled', status_history: history })
+    .eq('id', orderId)
+    .select('id');
+
+  if (updateError) {
+    console.error('cancelOrder update failed:', updateError);
+    return { ok: false, message: updateError.message || rpcError.message || 'Could not cancel order in database.' };
+  }
+
+  if (!Array.isArray(updatedRows) || updatedRows.length === 0) {
+    return {
+      ok: false,
+      message: 'No order row updated in Supabase (check orders RLS UPDATE policy or order ID).',
+    };
+  }
+
+  return { ok: true, data: updatedRows[0] };
 }
 
 export async function deleteOrder(orderId) {
